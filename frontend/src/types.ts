@@ -178,6 +178,7 @@ export interface EditorTab {
   language: string;
   dirty: boolean;
   rev: number;
+  readonly?: boolean;
 }
 
 export interface ReferenceHit {
@@ -190,6 +191,48 @@ export interface ReferenceHit {
 export interface ReferencesResponse {
   symbol: string;
   hits: ReferenceHit[];
+}
+
+export interface LibraryFile {
+  path: string;
+  name: string;
+  rel: string;
+}
+
+export interface LibraryGroup {
+  id: string;
+  name: string;
+  root: string;
+  files: LibraryFile[];
+}
+
+export interface LibrariesResponse {
+  groups: LibraryGroup[];
+}
+
+export interface LuxInfo {
+  available: boolean;
+  version: string | null;
+  isLuxProject: boolean;
+  tree: string;
+  cli: string;
+}
+
+export interface CreateProjectRequest {
+  parent: string;
+  name: string;
+  description?: string;
+  license?: string;
+  maintainer?: string;
+  labels?: string[];
+  luaVersions?: string;
+  main?: string;
+}
+
+export interface CreateProjectResult {
+  ok: boolean;
+  path: string;
+  output: string;
 }
 
 export type SidebarView = "project" | "search" | "vcs" | "debug" | "structure" | "references";

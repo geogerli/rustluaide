@@ -78,6 +78,8 @@ export default function CodeEditor({
     const isLua = tab.language === "lua";
     const extensions: Extension[] = [
       basicSetup,
+      EditorState.readOnly.of(Boolean(tab.readonly)),
+      EditorView.editable.of(!tab.readonly),
       luaTheme,
       keymap.of([
         {

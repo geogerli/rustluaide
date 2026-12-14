@@ -7,6 +7,7 @@ import CommandPalette from "./components/CommandPalette";
 import DiffModal from "./components/DiffModal";
 import EditorArea from "./components/EditorArea";
 import OpenFolderDialog from "./components/OpenFolderDialog";
+import NewProjectDialog from "./components/NewProjectDialog";
 import SettingsDialog from "./components/SettingsDialog";
 import Sidebar from "./components/Sidebar";
 import StatusBar from "./components/StatusBar";
@@ -101,6 +102,11 @@ export default function App() {
       if (mod && event.shiftKey && lower === "d") {
         event.preventDefault();
         store.setSidebar("debug");
+        return;
+      }
+      if (mod && event.shiftKey && lower === "n") {
+        event.preventDefault();
+        store.setNewProjectOpen(true);
         return;
       }
       if (mod && event.shiftKey && lower === "o") {
@@ -218,6 +224,7 @@ export default function App() {
       <StatusBar />
       <CommandPalette />
       <OpenFolderDialog />
+      <NewProjectDialog />
       <SettingsDialog />
       <DiffModal />
       <Toasts />

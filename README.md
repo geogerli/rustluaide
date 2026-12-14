@@ -23,6 +23,11 @@ JetBrains 风格的 Web IDE、板上的 shell 终端、Lua/LuaJIT 断点调试�
   agent；也可配置外部 `lua` / `luajit`。
 - **单文件静态二进制**：前端由 `include_dir!` 无条件内嵌，`build.rs` 在前端未构建时
   生成占位页，保证 `cargo check/build` 始终可用。
+- **External Libraries**：类似 JetBrains 的 External Libraries 节点，展示 Lua / LuaJIT
+  系统库、Lux 依赖（`.lux` rock tree）与工作区/自定义的第三方库；可展开、只读打开，
+  并参与补全、定义跳转和引用搜索。
+- **内置 Lux 项目管理**：`luaide lux` 子命令族直接编译在二进制里（不依赖外部 `lx`），
+  新建项目时生成 `lux.toml` 骨架并自动切换工作区；`.lux` 依赖会出现在 External Libraries 中。
 - **打开目录**：目录浏览对话框，可切换工作区（项目树、VCS、索引、断点随之刷新）。
 - **编辑器右键菜单**：跳转定义、查找引用、切换断点、复制/剪切/粘贴/全选、保存。
 - **查找定义与引用**：`F12` 跳转定义，`Alt+F7` 在整个工作区查找同名标识符
@@ -84,6 +89,7 @@ run.sh        # 便捷启动脚本
 
 ```
 rustluaide [选项]
+rustluaide lux <命令> [选项]   内置 Lux 项目管理（new/add/remove/info/tree/run/help）
 
   -c, --config <文件>        TOML 配置文件路径
   -a, --addr <地址>          监听地址，默认 0.0.0.0:7070
@@ -145,7 +151,8 @@ tab_size = 4
 IDE 设置界面保存的值（redb）。
 
 环境变量：`LUAIDE_CONFIG`、`LUAIDE_ADDR`、`LUAIDE_WORKSPACE`、`LUAIDE_DATA`、
-`LUAIDE_LUA`、`LUAIDE_LUAJIT`、`LUAIDE_SHELL`、`LUAIDE_VCS_BACKEND`、`LUAIDE_COUNT`。
+`LUAIDE_LUA`、`LUAIDE_LUAJIT`、`LUAIDE_SHELL`、`LUAIDE_VCS_BACKEND`、`LUAIDE_COUNT`、
+`LUAIDE_LIBRARY_PATHS`（额外外部库目录，`:` 或 `;` 分隔）。
 `GET /api/config` 可查看生效配置；Settings（Ctrl+,）里显示当前配置文件路径。
 
 ---
@@ -188,6 +195,8 @@ state 中加载 agent，当前版本未覆盖。
   项目树本身也有右键菜单（新建文件/文件夹、重命名、删除）。
 - **编辑器右键菜单**：Go to Definition、Find References、Toggle Breakpoint、
   Copy / Cut / Paste / Select All、Save。
+- **任意位置右键**：项目文件区空白处右键即可新建文件/文件夹/项目、打开目录、刷新；
+  在具体文件或目录上右键还会额外出现重命名/删除。
 - **查找引用**：`Alt+F7` 或右键菜单 / 命令面板，调用
   `POST /api/intel/references`，结果按文件分组显示在 "Find References" 侧栏，
   点击可跳转。
@@ -201,6 +210,7 @@ state 中加载 agent，当前版本未覆盖。
 | --- | --- |
 | `Ctrl+P` / `Ctrl+Shift+P` | 快速打开文件 / 命令面板 |
 | `Ctrl+Shift+O` | 打开目录 |
+| `Ctrl+Shift+N` | 新建 Lux 项目 |
 | `Ctrl+S` | 保存 |
 | `Ctrl+B` | 切换侧栏 |
 | ``Ctrl+` `` | 切换终端 |
@@ -216,6 +226,46 @@ state 中加载 agent，当前版本未覆盖。
 | `Alt+F7` | 查找引用 |
 
 ---
+
+## External Libraries
+
+项目树底部的 "External Libraries" 节点按来源分组展示工作区之外的 Lua 源码：
+
+| 来源 | 说明 |
+| --- | --- |
+| Lua / LuaJIT 系统库 | 解释器 `package.path`、`LUA_PATH`/`LUA_CPATH` 模板目录，以及 `/usr/{local/,}share/lua/5.x`、`/usr/{local/,}share/luajit-2.1` 等常见路径 |
+| Lux 依赖 | 工作区 `.lux/<lua版本>/<hash-name@version>/src`，每个 rock 一组 |
+| 自定义 / 第三方库 | 工作区 `lua_modules/`、`vendor/`、`deps/`、`rocks/`，以及 `LUAIDE_LIBRARY_PATHS` 指定的目录 |
+
+- 每个文件用虚拟路径 `ext://<group-id>/<相对路径>` 标识，点击以**只读**方式打开
+  （`Ctrl+S` 会提示只读，`PUT /api/file` 也拒绝写入）。
+- 这些文件会加入符号索引：补全、`require("…")` 模块名、hover、`F12` 跳转定义和
+  `Alt+F7` 查找引用都能命中它们；结果里的 `ext://…` 路径由
+  `GET /api/libraries` / `GET /api/file?path=ext://…` 提供内容。
+- 每组最多 500 个 `.lua`/`.luau` 文件，索引最多纳入 1200 个外部文件，避免拖慢小板。
+
+## 内置 Lux 项目管理
+
+Lux 能力以 `luaide lux` 子命令的形式编译进二进制，**不需要安装或调用外部 `lx`**：
+
+```bash
+luaide lux help
+luaide lux new my-project --name my-project --description "A sample" --license MIT \
+  --maintainer local --labels "cli,learning" --lua-versions ">=5.1" --main src
+luaide lux add luassert ">=1.0"        # 写入 [dependencies]（-b/-t 为 build/test 依赖）
+luaide lux remove luassert
+luaide lux info                        # package/version/lua 与依赖数量
+luaide lux tree                        # 列出 .lux 中已安装的 rock
+luaide lux run [参数...]               # 用内置 Lua VM 运行 [run].args 入口
+```
+
+`new` 生成 `lux.toml`（`package`/`version`/`lua`、`[description]`、`[build]`、
+`[dependencies]`、`[run]`）与 `src/main.lua`（或 `lua/main.lua`）。依赖声明、项目信息与
+`.lux` 树查看都是内置实现；`run` 用嵌入的 mlua VM 并设置好 `package.path`，无需外部解释器。
+
+Web IDE 的新建项目（File 菜单 / 欢迎页 / 命令面板 / `Ctrl+Shift+N` / 空白处右键）
+调用同一份内置实现（`POST /api/projects/create`），创建后自动切换工作区并刷新
+External Libraries。`GET /api/projects/lux` 报告内置版本、当前工作区是否为 Lux 项目。
 
 ## 版本管理
 
@@ -285,6 +335,8 @@ cargo build                                          # 嵌入 Lua 5.4（默认�
 | `/api/debug/start`、`/stop`、`/status`、`/command`、`/breakpoints` | 调试会话 |
 | `/ws/debug`、`/ws/term` | 调试事件/命令、PTY 终端 |
 | `/api/intel/complete`、`/hover`、`/definition`、`/symbols`、`/diagnostics`、`/references` | 语言智能 |
+| `/api/libraries` | 外部库分组与 `ext://` 虚拟路径 |
+| `/api/projects/lux`、`/api/projects/create` | 内置 Lux 信息、创建项目 |
 | `/api/vcs/info`、`/status`、`/log`、`/diff`、`/commit`、`/restore` | 版本管理 |
 
 所有 `/api/*` 与 `/ws/*` 之外的路径由内嵌前端处理（SPA 回退到 `index.html`）。
@@ -303,12 +355,15 @@ cargo build                                          # 嵌入 Lua 5.4（默认�
 ├── deploy/luaide.service     # systemd 单元示例
 ├── examples/demo/            # 协程调度示例工程
 ├── frontend/                 # React + TypeScript + CodeMirror + xterm.js
-│   └── dist/                 # 构建产物，由 include_dir! 内嵌
+│   ├── dist/                 # 构建产物，由 include_dir! 内嵌
+│   └── src/components/NewProjectDialog.tsx  # Lux 新建项目对话框
 └── src/                      # Rust 后端
     ├── agent_runner.rs       # 内置解释器模式（--lua-agent）
     ├── embedded.rs           # include_dir! 前端服务
     ├── debug.rs              # 调试会话与 agent 协议
     ├── intel.rs              # 词法、符号索引、补全/定义/引用/诊断
+    ├── libraries.rs          # 系统/Lux/第三方库发现与 ext:// 只读文件
+    ├── lux.rs                # 内置 lux 子命令族（new/add/remove/info/tree/run）
     ├── vcs.rs                # git / 内置快照 VCS
     ├── config.rs             # TOML + 环境变量 + 命令行分层配置
     └── ...
@@ -321,6 +376,8 @@ cargo build                                          # 嵌入 Lua 5.4（默认�
 - 纯 Lua 的 stdio 传输没有异步 I/O，**不支持运行中暂停**；目标板建议用 LuaJIT
   （`--no-default-features --features luajit` 构建）或安装 LuaSocket。
 - 原生 OS 线程的独立 `lua_State` 暂不支持多 state 调试。
+- External Libraries 中的文件只读；内置 `lux` 只管理项目声明与本地 `.lux` 树，
+  不实现远程 rock 下载/安装（需要安装依赖时仍可用官方 `lux-cli`）。
 - 智能提示是启发式索引；诊断使用嵌入 VM 的语法，LuaJIT 专有语法在以 Lua 5.4
   构建的二进制上可能被标记。
 - 服务**没有鉴权**，且能启动 shell 与解释器。板子暴露在不可信网络时请绑定

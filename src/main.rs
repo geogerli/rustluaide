@@ -6,6 +6,8 @@ mod debug;
 mod embedded;
 mod error;
 mod intel;
+mod libraries;
+mod lux;
 mod run;
 mod state;
 mod term;
@@ -29,6 +31,7 @@ fn print_help() {
 
 用法:
   rustluaide [选项]
+  rustluaide lux <命令> [选项]   内置 Lux 项目管理（new/add/remove/info/tree/run/help）
 
 参数:
   -c, --config <文件>        TOML 配置文件路径
@@ -96,6 +99,9 @@ async fn main() -> anyhow::Result<()> {
     // debug agent, using the embedded mlua VM (no external lua/luajit needed).
     if args.get(1).map(String::as_str) == Some("--lua-agent") {
         return agent_runner::run(&args[2..]);
+    }
+    if args.get(1).map(String::as_str) == Some("lux") {
+        return lux::run(&args[2..]);
     }
     let cli = parse_cli(&args[1..])?;
 

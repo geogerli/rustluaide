@@ -532,6 +532,15 @@ pub fn analyze(file: &str, src: &str) -> FileAnalysis {
     out
 }
 
+/// Directories that are shown under "External Libraries" instead of the
+/// regular project tree; the index gets them from libraries::external_sources.
+fn is_external_rel(rel: &str) -> bool {
+    matches!(
+        rel.split('/').next(),
+        Some(".lux" | "vendor" | "lua_modules" | "deps" | "rocks")
+    )
+}
+
 fn is_continuation(prev: Option<&Tok>) -> bool {
     prev.is_some_and(|p| {
         p.kind == TokKind::Name
@@ -819,7 +828,8 @@ impl IntelService {
         *self.cache.write() = None;
     }
 
-    pub fn index(&self, workspace: &Path) -> Arc<Index> {
+    pub fn index(&self, state: &crate::state::AppState) -> Arc<Index> {
+        let workspace = state.workspace();
         if let Some(entry) = self.cache.read().as_ref() {
             if entry.index.workspace == workspace
                 && entry.built_at.elapsed() < Duration::from_secs(4)
@@ -827,7 +837,7 @@ impl IntelService {
                 return entry.index.clone();
             }
         }
-        let built = Arc::new(build_index(workspace));
+        let built = Arc::new(build_index(&workspace, &crate::libraries::external_sources(state)));
         *self.cache.write() = Some(CacheEntry {
             index: built.clone(),
             built_at: Instant::now(),
@@ -836,7 +846,25 @@ impl IntelService {
     }
 }
 
-fn build_index(workspace: &Path) -> Index {
+fn absorb(index: &mut Index, rel: String, src: &str) {
+    let analysis = analyze(&rel, src);
+    for symbol in &analysis.symbols {
+        index.files.entry(rel.clone()).or_default().push(symbol.clone());
+    }
+    index.module_symbols.insert(rel.clone(), analysis.symbols.clone());
+    for symbol in analysis.globals {
+        index.globals.entry(symbol.name.clone()).or_insert(symbol);
+    }
+    for (receiver, members) in analysis.members {
+        let target = index.members.entry(receiver).or_default();
+        for (name, symbol) in members {
+            target.entry(name).or_insert(symbol);
+        }
+    }
+    index.modules.push(rel);
+}
+
+fn build_index(workspace: &Path, external: &[(String, String)]) -> Index {
     let mut index = Index {
         workspace: workspace.to_path_buf(),
         files: HashMap::new(),
@@ -884,27 +912,17 @@ fn build_index(workspace: &Path) -> Index {
             continue;
         };
         let rel = rel_path(workspace, path);
-        let analysis = analyze(&rel, &src);
-        for symbol in &analysis.symbols {
-            index
-                .files
-                .entry(rel.clone())
-                .or_default()
-                .push(symbol.clone());
+        if is_external_rel(&rel) {
+            continue;
         }
-        index
-            .module_symbols
-            .insert(rel.clone(), analysis.symbols.clone());
-        for symbol in analysis.globals {
-            index.globals.entry(symbol.name.clone()).or_insert(symbol);
+        absorb(&mut index, rel, &src);
+    }
+
+    for (rel, src) in external {
+        if src.len() > 512 * 1024 {
+            continue;
         }
-        for (receiver, members) in analysis.members {
-            let target = index.members.entry(receiver).or_default();
-            for (name, symbol) in members {
-                target.entry(name).or_insert(symbol);
-            }
-        }
-        index.modules.push(rel);
+        absorb(&mut index, rel.clone(), src);
     }
 
     index.modules.sort();
@@ -947,6 +965,9 @@ pub struct CompletionResponse {
 fn content_of(state: &crate::state::AppState, request: &PositionRequest) -> Result<String, String> {
     if let Some(content) = &request.content {
         return Ok(content.clone());
+    }
+    if request.path.starts_with(crate::libraries::PREFIX) {
+        return crate::libraries::read(state, &request.path);
     }
     let workspace = state.workspace();
     let path = crate::util::resolve_in_workspace(&workspace, &request.path)
@@ -1047,6 +1068,10 @@ fn receiver_type(content: &str, receiver: &str) -> Option<&'static str> {
 }
 
 fn module_matches(file: &str, module: &str) -> bool {
+    let file = file
+        .strip_prefix(crate::libraries::PREFIX)
+        .and_then(|rest| rest.split_once('/').map(|(_, path)| path))
+        .unwrap_or(file);
     let file = file.trim_end_matches(".lua").replace('\\', "/");
     let module = module.replace('.', "/").replace('\\', "/");
     file == module
@@ -1105,15 +1130,25 @@ pub fn complete(
         if token.kind == TokKind::String {
             let before = &content[..token.start];
             if before.trim_end().ends_with("require(") || before.trim_end().ends_with("require (") {
-                let workspace = state.workspace();
-                let index = state.intel.index(&workspace);
+                let index = state.intel.index(state);
                 let items = index
                     .modules
                     .iter()
                     .map(|module| {
-                        let name = module.trim_end_matches(".lua").trim_end_matches("/init");
-                        make_item(name, "module", "module", "Require this module", Some(name), 5)
+                        let name = if let Some(rest) = module.strip_prefix(crate::libraries::PREFIX) {
+                            rest.split_once('/')
+                                .map(|(_, path)| {
+                                    path.trim_end_matches(".lua")
+                                        .trim_end_matches("/init")
+                                        .replace('/', ".")
+                                })
+                                .unwrap_or_default()
+                        } else {
+                            module.trim_end_matches(".lua").trim_end_matches("/init").to_string()
+                        };
+                        make_item(&name, "module", "module", "Require this module", Some(&name), 5)
                     })
+                    .filter(|item| !item.label.is_empty())
                     .collect();
                 return Ok(CompletionResponse {
                     items,
@@ -1127,8 +1162,7 @@ pub fn complete(
         });
     }
 
-    let workspace = state.workspace();
-    let index = state.intel.index(&workspace);
+    let index = state.intel.index(state);
     let current = analyze(&request.path, &content);
     let builtin = builtins();
 
@@ -1348,8 +1382,7 @@ pub fn hover(
                 kind: b.kind.into(),
             }));
         }
-        let workspace = state.workspace();
-        let index = state.intel.index(&workspace);
+        let index = state.intel.index(state);
         if let Some(module) = current.aliases.get(receiver) {
             if let Some(symbol) = resolve_module_symbol(&index, module, member) {
                 return Ok(Some(HoverResult {
@@ -1372,8 +1405,7 @@ pub fn hover(
         }
     }
 
-    let workspace = state.workspace();
-    let index = state.intel.index(&workspace);
+    let index = state.intel.index(state);
     if let Some(symbol) = index.globals.get(&chain) {
         return Ok(Some(HoverResult {
             contents: format!(
@@ -1439,8 +1471,7 @@ pub fn definition(
     }
     let chain = parts.join(".");
 
-    let workspace = state.workspace();
-    let index = state.intel.index(&workspace);
+    let index = state.intel.index(state);
     let current = analyze(&request.path, &content);
     if let Some((receiver, member)) = chain.rsplit_once('.') {
         if let Some(module) = current.aliases.get(receiver) {
@@ -1523,16 +1554,8 @@ pub fn references(
 
     let workspace = state.workspace();
     let mut hits = Vec::new();
-    let files = workspace_text_files(&workspace);
-    for rel in files {
-        let source = if rel == request.path {
-            content.clone()
-        } else {
-            match std::fs::read_to_string(workspace.join(&rel)) {
-                Ok(text) => text,
-                Err(_) => continue,
-            }
-        };
+    for (rel, source) in collect_sources(&workspace, state) {
+        let source = if rel == request.path { content.clone() } else { source };
         let lines: Vec<&str> = source.lines().collect();
         for token in lex(&source) {
             if token.kind != TokKind::Name || token.text != symbol {
@@ -1561,6 +1584,18 @@ pub fn references(
     Ok(ReferencesResponse { symbol, hits })
 }
 
+/// All readable Lua sources: workspace files + external library files.
+fn collect_sources(workspace: &Path, state: &crate::state::AppState) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for rel in workspace_text_files(workspace) {
+        if let Ok(text) = std::fs::read_to_string(workspace.join(&rel)) {
+            out.push((rel, text));
+        }
+    }
+    out.extend(crate::libraries::external_sources(state));
+    out
+}
+
 fn workspace_text_files(workspace: &Path) -> Vec<String> {
     let mut files = Vec::new();
     for entry in WalkDir::new(workspace)
@@ -1587,7 +1622,10 @@ fn workspace_text_files(workspace: &Path) -> Vec<String> {
         }
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) == Some("lua") {
-            files.push(rel_path(workspace, path));
+            let rel = rel_path(workspace, path);
+            if !is_external_rel(&rel) {
+                files.push(rel);
+            }
         }
     }
     files.sort();

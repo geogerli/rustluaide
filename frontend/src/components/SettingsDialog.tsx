@@ -247,6 +247,7 @@ export default function SettingsDialog() {
                 ["Go to definition", "F12"],
                 ["Find references", "Alt+F7"],
                 ["Open folder", "Ctrl+Shift+O"],
+                ["New project", "Ctrl+Shift+N"],
               ].map(([label, shortcut]) => (
                 <div key={label} className="shortcut-row">
                   <span>{label}</span>

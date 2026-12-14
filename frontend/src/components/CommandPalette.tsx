@@ -4,6 +4,7 @@ import {
   Command,
   FileCode2,
   GitBranch,
+  Package,
   Play,
   Save,
   Search,
@@ -78,6 +79,7 @@ export default function CommandPalette() {
     () => [
       { label: "Go to Definition", shortcut: "F12", icon: FileCode2, run: () => void useAppStore.getState().goToDefinition() },
       { label: "Find References", shortcut: "Alt+F7", icon: Search, run: () => void useAppStore.getState().findReferences() },
+      { label: "New Project (Lux)…", shortcut: "Ctrl+Shift+N", icon: Package, run: () => useAppStore.getState().setNewProjectOpen(true) },
       { label: "Open Folder…", shortcut: "Ctrl+Shift+O", icon: FileCode2, run: () => useAppStore.getState().setBrowseOpen(true) },
       { label: "Save File", shortcut: "Ctrl+S", icon: Save, run: () => void saveActive() },
       { label: "Run Current File", shortcut: "Ctrl+F5", icon: Play, run: () => void runActive() },

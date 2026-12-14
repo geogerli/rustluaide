@@ -18,6 +18,8 @@ pub const IGNORED_DIRS: &[&str] = &[
     ".idea",
     ".luaide",
     ".cache",
+    ".lux",
+    ".openidea",
 ];
 
 pub fn is_ignored_dir(name: &str) -> bool {

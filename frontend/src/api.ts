@@ -7,8 +7,12 @@ import type {
   Diagnostic,
   DiffResponse,
   Entry,
+  CreateProjectRequest,
+  CreateProjectResult,
   FileContent,
   HoverResult,
+  LibrariesResponse,
+  LuxInfo,
   LogEntry,
   ReferencesResponse,
   RunResult,
@@ -47,6 +51,13 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export const api = {
   settings: () => request<Settings>("/api/settings"),
   config: () => request<Record<string, unknown>>("/api/config"),
+  libraries: () => request<LibrariesResponse>("/api/libraries"),
+  luxInfo: () => request<LuxInfo>("/api/projects/lux"),
+  createProject: (payload: CreateProjectRequest) =>
+    request<CreateProjectResult>("/api/projects/create", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   updateSettings: (patch: Partial<Settings>) =>
     request<Settings>("/api/settings", {
       method: "PUT",

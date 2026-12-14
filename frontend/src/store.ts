@@ -9,7 +9,9 @@ import type {
   EditorTab,
   Entry,
   Frame,
+  LibraryGroup,
   LogEntry,
+  LuxInfo,
   ReferenceHit,
   RunResult,
   Scope,
@@ -70,6 +72,10 @@ interface AppStore {
   palette: "files" | "commands" | null;
   settingsOpen: boolean;
   browseOpen: boolean;
+  newProjectOpen: boolean;
+  libraries: LibraryGroup[];
+  externalExpanded: Record<string, boolean>;
+  luxInfo: LuxInfo | null;
   diff: { title: string; text: string } | null;
   tree: Record<string, Entry[]>;
   expanded: Record<string, boolean>;
@@ -110,6 +116,9 @@ interface AppStore {
   setPalette: (mode: "files" | "commands" | null) => void;
   setSettingsOpen: (open: boolean) => void;
   setBrowseOpen: (open: boolean) => void;
+  setNewProjectOpen: (open: boolean) => void;
+  refreshLibraries: () => Promise<void>;
+  toggleExternal: (id: string) => void;
   setDiff: (diff: { title: string; text: string } | null) => void;
   setProblems: (problems: Diagnostic[]) => void;
   refreshSymbols: () => Promise<void>;
@@ -196,6 +205,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
   palette: null,
   settingsOpen: false,
   browseOpen: false,
+  newProjectOpen: false,
+  libraries: [],
+  externalExpanded: {},
+  luxInfo: null,
   diff: null,
   tree: {},
   expanded: { "": true },
@@ -217,16 +230,17 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   async init() {
     try {
-      const [settings, breakpoints, status] = await Promise.all([
+      const [settings, breakpoints, status, luxInfo] = await Promise.all([
         api.settings(),
         api.breakpoints(),
         api.debugStatus(),
+        api.luxInfo().catch(() => null),
       ]);
       const map: Record<string, number[]> = {};
       for (const file of breakpoints) {
         map[file.path] = [...file.lines].sort((a, b) => a - b);
       }
-      set({ settings, breakpoints: map, debugStatus: status });
+      set({ settings, breakpoints: map, debugStatus: status, luxInfo });
       if (!localStorage.getItem("luaide.debugMode") && settings.debugMode) {
         set({ debugMode: settings.debugMode });
       }
@@ -235,6 +249,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         get().refreshTree(""),
         get().refreshVcs(),
         get().loadFiles(),
+        get().refreshLibraries(),
       ]);
       if (status.state === "paused") {
         get().refreshSnapshot(0).catch(() => undefined);
@@ -274,6 +289,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         language: file.language,
         dirty: false,
         rev: 0,
+        readonly: file.path.startsWith("ext://"),
       };
       set((state) => ({
         tabs: [...state.tabs, tab],
@@ -309,6 +325,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   updateContent(path, content) {
+    if (get().tabs.find((tab) => tab.path === path)?.readonly) return;
     set((state) => ({
       tabs: state.tabs.map((tab) =>
         tab.path === path
@@ -321,6 +338,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
   async saveActive() {
     const tab = get().tabs.find((t) => t.path === get().activePath);
     if (!tab) return;
+    if (tab.readonly) {
+      get().toast("info", "External library files are read-only");
+      return;
+    }
     try {
       await api.save(tab.path, tab.content);
       set((state) => ({
@@ -426,6 +447,25 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   setSettingsOpen(open) {
     set({ settingsOpen: open });
+  },
+
+  setNewProjectOpen(open) {
+    set({ newProjectOpen: open });
+  },
+
+  async refreshLibraries() {
+    try {
+      const response = await api.libraries();
+      set({ libraries: response.groups });
+    } catch {
+      set({ libraries: [] });
+    }
+  },
+
+  toggleExternal(id) {
+    set((state) => ({
+      externalExpanded: { ...state.externalExpanded, [id]: !state.externalExpanded[id] },
+    }));
   },
 
   setBrowseOpen(open) {
@@ -602,6 +642,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
           get().refreshTree(""),
           get().refreshVcs(),
           get().loadFiles(),
+          get().refreshLibraries(),
+          api.luxInfo().then((info) => set({ luxInfo: info })).catch(() => undefined),
         ]);
         const files = await api.breakpoints();
         const map: Record<string, number[]> = {};

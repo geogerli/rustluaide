@@ -618,6 +618,41 @@ kbd {
   flex-shrink: 0;
 }
 
+.tree-icon.library {
+  color: #c792ea;
+}
+
+.tree-badge {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 10px;
+  padding-right: 6px;
+}
+
+.tree-row.external-root {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.tree-row.external-group {
+  padding-left: 20px;
+  color: var(--text-dim);
+}
+
+.tree-row.external-file {
+  padding-left: 34px;
+  color: var(--text-faint);
+}
+
+.tree-row.external-file .tree-name,
+.tree-row.external-group .tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tree-icon.folder {
   color: #7a8aa5;
 }
@@ -2836,6 +2871,32 @@ button.secondary:hover {
   font-family: "JetBrains Mono", monospace;
   font-size: 10.5px;
   word-break: break-all;
+}
+
+.lux-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 5px;
+  background: rgba(53, 116, 240, 0.1);
+  border: 1px solid rgba(53, 116, 240, 0.22);
+  color: #9cc4f5;
+  font-size: 11px;
+}
+
+.lux-output {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  max-height: 140px;
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  font-family: "JetBrains Mono", monospace;
+  white-space: pre-wrap;
 }
 
 .settings-note {

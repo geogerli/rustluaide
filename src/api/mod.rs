@@ -7,6 +7,7 @@ use crate::state::AppState;
 
 pub mod fs;
 pub mod settings;
+pub mod projects;
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
@@ -15,8 +16,10 @@ pub fn router() -> Router<Arc<AppState>> {
         .merge(crate::debug::router())
         .merge(crate::intel::router())
         .merge(crate::vcs::router())
+        .merge(projects::router())
         .route("/health", get(health))
         .route("/info", get(info))
+        .route("/libraries", get(crate::libraries::libraries))
 }
 
 async fn health() -> Json<serde_json::Value> {

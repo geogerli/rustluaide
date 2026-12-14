@@ -1,6 +1,7 @@
 import {
   Bug,
   FolderOpen,
+  FolderPlus,
   Play,
   Plus,
   Settings as SettingsIcon,
@@ -38,6 +39,11 @@ export default function Welcome() {
             <FolderOpen size={18} />
             <span>Open File</span>
             <kbd>Ctrl P</kbd>
+          </button>
+          <button className="welcome-card" onClick={() => useAppStore.getState().setNewProjectOpen(true)}>
+            <FolderPlus size={18} />
+            <span>New Project</span>
+            <kbd>Ctrl Shift N</kbd>
           </button>
           <button
             className="welcome-card"

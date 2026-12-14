@@ -51,6 +51,11 @@ export default function TopBar() {
   const menus: Record<string, MenuItem[]> = {
     File: [
       {
+        label: "New Project…",
+        shortcut: "Ctrl+Shift+N",
+        action: () => useAppStore.getState().setNewProjectOpen(true),
+      },
+      {
         label: "Open Folder…",
         shortcut: "Ctrl+Shift+O",
         action: () => useAppStore.getState().setBrowseOpen(true),

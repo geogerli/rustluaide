@@ -87,6 +87,16 @@ pub async fn read_file(
 ) -> ApiResult<Json<FileContent>> {
     let workspace = state.workspace();
     let path = query.path.as_deref().unwrap_or("");
+    if path.starts_with(crate::libraries::PREFIX) {
+        let content = crate::libraries::read(&state, path).map_err(ApiError::bad_request)?;
+        return Ok(Json(FileContent {
+            path: path.to_string(),
+            size: content.len() as u64,
+            content,
+            language: "lua".into(),
+            modified: 0,
+        }));
+    }
     let resolved = resolve_in_workspace(&workspace, path)?;
     if !resolved.is_file() {
         return Err(ApiError::not_found(format!("file not found: {path}")));
@@ -125,6 +135,9 @@ pub async fn save_file(
     State(state): State<Arc<AppState>>,
     Json(request): Json<SaveRequest>,
 ) -> ApiResult<Json<serde_json::Value>> {
+    if request.path.starts_with(crate::libraries::PREFIX) {
+        return Err(ApiError::bad_request("external library files are read-only"));
+    }
     let workspace = state.workspace();
     let resolved = resolve_in_workspace(&workspace, &request.path)?;
     if let Some(parent) = resolved.parent() {
