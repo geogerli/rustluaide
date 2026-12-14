@@ -109,7 +109,13 @@ else
     echo "错误: 缺少 ${TARGET} 的 Rust std，请执行 rustup target add ${TARGET}" >&2
     exit 1
   fi
-  cargo zigbuild --release --target "${TARGET}.2.26" "${CARGO_FEATURES[@]}"
+  # cargo-zigbuild supports a `.X.YY` glibc version suffix for *gnu* targets.
+  # musl targets have no glibc ABI version and must be used verbatim.
+  ZIGBUILD_TARGET="$TARGET"
+  case "$TARGET" in
+    *gnu*) ZIGBUILD_TARGET="${TARGET}.2.26" ;;
+  esac
+  cargo zigbuild --release --target "$ZIGBUILD_TARGET" "${CARGO_FEATURES[@]}"
   BIN="target/$TARGET/release/rustluaide"
 fi
 
