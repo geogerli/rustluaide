@@ -1,0 +1,9 @@
+/target
+/data
+*.redb
+*.redb.lock
+node_modules
+frontend/dist
+frontend/node_modules
+.DS_Store
+*.tmp

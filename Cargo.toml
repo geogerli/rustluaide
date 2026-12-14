@@ -1,0 +1,52 @@
+[package]
+name = "rustluaide"
+version = "0.1.0"
+edition = "2024"
+description = "A Lua / LuaJIT IDE server designed to run on ARM target boards"
+license = "MIT"
+
+[features]
+default = ["lua54"]
+# Embedded Lua VM used for run mode, syntax diagnostics and script evaluation.
+lua54 = ["mlua/lua54", "mlua/vendored"]
+# Build the embedded VM as LuaJIT instead (external luajit is still used for attach-style debugging).
+luajit = ["mlua/luajit", "mlua/vendored"]
+# Compile frontend/dist into the binary so a single executable serves everything.
+embed-frontend = ["dep:include_dir"]
+
+[dependencies]
+axum = { version = "0.8", features = ["ws", "macros"] }
+tokio = { version = "1", features = ["full"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["fs", "cors", "trace"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+redb = "2.4"
+mlua = { version = "0.10", default-features = false, features = ["vendored"] }
+portable-pty = "0.9"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+walkdir = "2"
+similar = "2"
+sha2 = "0.10"
+hex = "0.4"
+futures-util = "0.3"
+parking_lot = "0.12"
+once_cell = "1"
+dirs = "6"
+libc = "0.2"
+base64 = "0.22"
+toml = "0.8"
+mime_guess = "2"
+include_dir = { version = "0.7", optional = true }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -1,0 +1,38 @@
+# LuaIDE configuration
+#
+# Precedence (lowest -> highest):
+#   1. these defaults (also compiled into the binary)
+#   2. an external luaide.toml (LUAIDE_CONFIG, ./luaide.toml, next to the
+#      executable, or ~/.config/rustluaide/luaide.toml)
+#   3. LUAIDE_* environment variables
+#   4. Settings saved from the IDE UI (stored in redb)
+#
+# Empty strings mean "use the platform default".
+
+[server]
+addr = "0.0.0.0:7070"
+static_dir = "frontend/dist"
+data_dir = ""
+
+[workspace]
+path = ""
+
+[interpreters]
+lua = "lua"
+luajit = "luajit"
+
+[terminal]
+shell = ""
+
+[debug]
+mode = "luajit"          # "luajit" or "lua"
+stop_on_entry = false
+count_hook = 50000       # instructions between pause checks (LuaJIT / LuaSocket)
+
+[vcs]
+backend = "auto"         # "auto" | "git" | "builtin"
+
+[ui]
+theme = "dark"
+font_size = 14
+tab_size = 4

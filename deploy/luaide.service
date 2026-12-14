@@ -1,0 +1,19 @@
+[Unit]
+Description=LuaIDE (Lua / LuaJIT IDE backend)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/luaide
+ExecStart=/opt/luaide/run.sh
+Restart=on-failure
+RestartSec=2
+# Hardening: LuaIDE can spawn compilers/debuggers and a shell, so keep it in a
+# dedicated account with access only to the project directory.
+User=luaide
+Group=luaide
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
