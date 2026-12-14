@@ -1,12 +1,12 @@
 import { useEffect } from "react";
 import { Bug, Zap } from "lucide-react";
-import { api } from "./api";
 import { useAppStore } from "./store";
 import ActivityBar from "./components/ActivityBar";
 import BottomPanel from "./components/BottomPanel";
 import CommandPalette from "./components/CommandPalette";
 import DiffModal from "./components/DiffModal";
 import EditorArea from "./components/EditorArea";
+import OpenFolderDialog from "./components/OpenFolderDialog";
 import SettingsDialog from "./components/SettingsDialog";
 import Sidebar from "./components/Sidebar";
 import StatusBar from "./components/StatusBar";
@@ -40,7 +40,7 @@ export default function App() {
       const key = event.key;
       const lower = key.toLowerCase();
 
-      if (typing && !["F5", "F9", "F10", "F11", "F12", "Escape"].includes(key)) {
+      if (typing && !["F5", "F7", "F9", "F10", "F11", "F12", "Escape"].includes(key)) {
         return;
       }
 
@@ -103,6 +103,11 @@ export default function App() {
         store.setSidebar("debug");
         return;
       }
+      if (mod && event.shiftKey && lower === "o") {
+        event.preventDefault();
+        store.setBrowseOpen(true);
+        return;
+      }
       if (mod && key === ",") {
         event.preventDefault();
         store.setSettingsOpen(true);
@@ -157,33 +162,14 @@ export default function App() {
         return;
       }
       if (key === "F12") {
-        void jumpToDefinition();
+        event.preventDefault();
+        void store.goToDefinition();
         return;
       }
-    };
-
-    const jumpToDefinition = async () => {
-      const store = useAppStore.getState();
-      const tab = store.tabs.find((item) => item.path === store.activePath);
-      if (!tab) return;
-      try {
-        const result = await api.definition({
-          path: tab.path,
-          content: tab.content,
-          line: store.cursor.line,
-          column: store.cursor.column,
-        });
-        if (!result) {
-          store.toast("info", "No definition found at the caret");
-          return;
-        }
-        if (result.file === tab.path) {
-          store.setReveal(result.file, result.line);
-        } else {
-          await store.openFile(result.file, result.line);
-        }
-      } catch (error) {
-        store.toast("error", `Go to definition failed: ${String(error)}`);
+      if (key === "F7" && event.altKey) {
+        event.preventDefault();
+        void store.findReferences();
+        return;
       }
     };
 
@@ -231,6 +217,7 @@ export default function App() {
       </div>
       <StatusBar />
       <CommandPalette />
+      <OpenFolderDialog />
       <SettingsDialog />
       <DiffModal />
       <Toasts />

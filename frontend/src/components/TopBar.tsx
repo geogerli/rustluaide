@@ -51,6 +51,11 @@ export default function TopBar() {
   const menus: Record<string, MenuItem[]> = {
     File: [
       {
+        label: "Open Folder…",
+        shortcut: "Ctrl+Shift+O",
+        action: () => useAppStore.getState().setBrowseOpen(true),
+      },
+      {
         label: "New File…",
         action: () => {
           const name = window.prompt("New file name", "main.lua");

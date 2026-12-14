@@ -5,6 +5,7 @@ import SearchView from "./SearchView";
 import VcsPanel from "./VcsPanel";
 import DebugSidebar from "./DebugSidebar";
 import StructurePanel from "./StructurePanel";
+import ReferencesView from "./ReferencesView";
 
 export default function Sidebar() {
   const sidebar = useAppStore((s) => s.sidebar);
@@ -37,6 +38,7 @@ export default function Sidebar() {
       {sidebar === "vcs" && <VcsPanel />}
       {sidebar === "debug" && <DebugSidebar />}
       {sidebar === "structure" && <StructurePanel />}
+      {sidebar === "references" && <ReferencesView />}
       <div className="sidebar-resizer" onMouseDown={onMouseDown} />
     </aside>
   );

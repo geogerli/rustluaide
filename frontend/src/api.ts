@@ -10,6 +10,7 @@ import type {
   FileContent,
   HoverResult,
   LogEntry,
+  ReferencesResponse,
   RunResult,
   SearchHit,
   Settings,
@@ -151,6 +152,16 @@ export const api = {
     request<SymbolInfo[]>("/api/intel/symbols", {
       method: "POST",
       body: JSON.stringify({ path, content }),
+    }),
+  references: (payload: {
+    path: string;
+    content: string;
+    line: number;
+    column: number;
+  }) =>
+    request<ReferencesResponse>("/api/intel/references", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   diagnostics: (path: string, content: string) =>
     request<Diagnostic[]>("/api/intel/diagnostics", {

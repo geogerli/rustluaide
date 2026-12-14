@@ -157,7 +157,6 @@ pub async fn config(State(state): State<Arc<AppState>>) -> ApiResult<Json<Value>
         "configPath": config.config_source(),
         "addr": config.addr.to_string(),
         "workspace": config.default_workspace.to_string_lossy(),
-        "staticDir": config.static_dir.to_string_lossy(),
         "dataDir": config.data_dir.to_string_lossy(),
         "interpreterLua": config.lua_bin,
         "interpreterLuajit": config.luajit_bin,

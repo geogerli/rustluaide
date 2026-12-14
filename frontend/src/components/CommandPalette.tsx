@@ -6,6 +6,7 @@ import {
   GitBranch,
   Play,
   Save,
+  Search,
   Settings as SettingsIcon,
   Square,
   Terminal,
@@ -75,6 +76,9 @@ export default function CommandPalette() {
 
   const commands = useMemo<CommandItem[]>(
     () => [
+      { label: "Go to Definition", shortcut: "F12", icon: FileCode2, run: () => void useAppStore.getState().goToDefinition() },
+      { label: "Find References", shortcut: "Alt+F7", icon: Search, run: () => void useAppStore.getState().findReferences() },
+      { label: "Open Folder…", shortcut: "Ctrl+Shift+O", icon: FileCode2, run: () => useAppStore.getState().setBrowseOpen(true) },
       { label: "Save File", shortcut: "Ctrl+S", icon: Save, run: () => void saveActive() },
       { label: "Run Current File", shortcut: "Ctrl+F5", icon: Play, run: () => void runActive() },
       { label: "Start Debugging", shortcut: "F5", icon: Bug, run: () => void startDebug() },

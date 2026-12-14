@@ -180,5 +180,17 @@ export interface EditorTab {
   rev: number;
 }
 
-export type SidebarView = "project" | "search" | "vcs" | "debug" | "structure";
+export interface ReferenceHit {
+  path: string;
+  line: number;
+  column: number;
+  preview: string;
+}
+
+export interface ReferencesResponse {
+  symbol: string;
+  hits: ReferenceHit[];
+}
+
+export type SidebarView = "project" | "search" | "vcs" | "debug" | "structure" | "references";
 export type BottomTab = "terminal" | "debugger" | "problems" | "run";

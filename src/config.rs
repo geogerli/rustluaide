@@ -21,7 +21,6 @@ pub struct FileConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct ServerSection {
     pub addr: String,
-    pub static_dir: String,
     pub data_dir: String,
 }
 
@@ -60,13 +59,27 @@ pub struct UiSection {
     pub tab_size: u32,
 }
 
+/// Command-line overrides (highest precedence, above environment variables).
+#[derive(Debug, Default, Clone)]
+pub struct CliOverrides {
+    pub config: Option<PathBuf>,
+    pub addr: Option<String>,
+    pub workspace: Option<String>,
+    pub data_dir: Option<String>,
+    pub lua: Option<String>,
+    pub luajit: Option<String>,
+    pub shell: Option<String>,
+    pub debug_engine: Option<String>,
+    pub vcs: Option<String>,
+}
+
 /// Runtime configuration. Values are layered: compiled-in TOML defaults,
-/// external TOML file, environment variables, then IDE settings (redb).
+/// external TOML file, environment variables, command line, then IDE settings
+/// stored in redb.
 #[derive(Debug, Clone)]
 pub struct Config {
     pub addr: SocketAddr,
     pub default_workspace: PathBuf,
-    pub static_dir: PathBuf,
     pub data_dir: PathBuf,
     pub lua_bin: String,
     pub luajit_bin: String,
@@ -83,11 +96,11 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn load() -> Result<Self> {
+    pub fn load(cli: &CliOverrides) -> Result<Self> {
         let defaults: Value = toml::from_str(include_str!("../luaide.toml"))
             .context("parsing embedded luaide.toml defaults")?;
 
-        let (merged, config_path) = match find_config_path()? {
+        let (merged, config_path) = match find_config_path(cli.config.as_deref())? {
             Some(path) => {
                 let text = std::fs::read_to_string(&path)
                     .with_context(|| format!("reading config {}", path.display()))?;
@@ -105,22 +118,20 @@ impl Config {
             .context("validating merged luaide.toml")?;
         let env = |key: &str| std::env::var(key).ok().filter(|v| !v.is_empty());
 
-        let addr = env("LUAIDE_ADDR")
-            .unwrap_or(file.server.addr)
+        let pick = |cli_value: &Option<String>, env_key: &str, fallback: String| {
+            cli_value.clone().or_else(|| env(env_key)).unwrap_or(fallback)
+        };
+
+        let addr = pick(&cli.addr, "LUAIDE_ADDR", file.server.addr)
             .parse()
-            .context("invalid server.addr / LUAIDE_ADDR")?;
+            .context("invalid --addr / server.addr / LUAIDE_ADDR")?;
 
-        let static_dir = env("LUAIDE_STATIC")
+        let data_dir = cli
+            .data_dir
+            .as_ref()
             .map(PathBuf::from)
+            .or_else(|| env("LUAIDE_DATA").map(PathBuf::from))
             .unwrap_or_else(|| {
-                if file.server.static_dir.is_empty() {
-                    PathBuf::from("frontend/dist")
-                } else {
-                    PathBuf::from(file.server.static_dir)
-                }
-            });
-
-        let data_dir = env("LUAIDE_DATA").map(PathBuf::from).unwrap_or_else(|| {
             if file.server.data_dir.is_empty() {
                 dirs::data_dir()
                     .map(|d| d.join("rustluaide"))
@@ -130,8 +141,11 @@ impl Config {
             }
         });
 
-        let default_workspace = env("LUAIDE_WORKSPACE")
+        let default_workspace = cli
+            .workspace
+            .as_ref()
             .map(PathBuf::from)
+            .or_else(|| env("LUAIDE_WORKSPACE").map(PathBuf::from))
             .unwrap_or_else(|| {
                 if file.workspace.path.is_empty() {
                     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
@@ -143,39 +157,44 @@ impl Config {
             .canonicalize()
             .unwrap_or(default_workspace);
 
-        let shell = env("LUAIDE_SHELL").unwrap_or_else(|| {
+        let shell = pick(&cli.shell, "LUAIDE_SHELL", String::new());
+        let shell = if shell.is_empty() {
             if file.terminal.shell.is_empty() {
                 std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into())
             } else {
                 file.terminal.shell
             }
-        });
+        } else {
+            shell
+        };
 
         let count_hook = env("LUAIDE_COUNT")
             .and_then(|value| value.parse::<u32>().ok())
             .unwrap_or(file.debug.count_hook)
             .max(1000);
 
-        let vcs_backend = env("LUAIDE_VCS_BACKEND")
-            .unwrap_or(file.vcs.backend)
+        let vcs_backend = pick(&cli.vcs, "LUAIDE_VCS_BACKEND", file.vcs.backend)
             .to_ascii_lowercase();
 
         Ok(Self {
             addr,
             default_workspace,
-            static_dir,
             data_dir,
-            lua_bin: env("LUAIDE_LUA").unwrap_or(file.interpreters.lua),
-            luajit_bin: env("LUAIDE_LUAJIT").unwrap_or(file.interpreters.luajit),
+            lua_bin: pick(&cli.lua, "LUAIDE_LUA", file.interpreters.lua),
+            luajit_bin: pick(&cli.luajit, "LUAIDE_LUAJIT", file.interpreters.luajit),
             shell,
-            debug_mode: file.debug.mode.to_ascii_lowercase(),
+            debug_mode: cli
+                .debug_engine
+                .clone()
+                .unwrap_or_else(|| file.debug.mode.to_ascii_lowercase())
+                .to_ascii_lowercase(),
             stop_on_entry: file.debug.stop_on_entry,
             count_hook,
             vcs_backend,
             ui_theme: file.ui.theme,
             ui_font_size: file.ui.font_size,
             ui_tab_size: file.ui.tab_size,
-            embed_frontend: cfg!(feature = "embed-frontend"),
+            embed_frontend: true,
             config_path,
         })
     }
@@ -211,7 +230,13 @@ fn merge_toml(base: &mut Value, overlay: &Value) {
     }
 }
 
-fn find_config_path() -> Result<Option<PathBuf>> {
+fn find_config_path(explicit: Option<&std::path::Path>) -> Result<Option<PathBuf>> {
+    if let Some(path) = explicit {
+        if !path.is_file() {
+            anyhow::bail!("config file not found: {}", path.display());
+        }
+        return Ok(Some(path.canonicalize().unwrap_or_else(|_| path.to_path_buf())));
+    }
     if let Some(explicit) = std::env::var("LUAIDE_CONFIG")
         .ok()
         .filter(|value| !value.trim().is_empty())

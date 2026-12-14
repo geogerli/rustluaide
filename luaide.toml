@@ -11,15 +11,16 @@
 
 [server]
 addr = "0.0.0.0:7070"
-static_dir = "frontend/dist"
 data_dir = ""
 
 [workspace]
 path = ""
 
 [interpreters]
-lua = "lua"
-luajit = "luajit"
+# "builtin" runs the debug agent with the Lua VM compiled into this binary.
+# Set an absolute path (or a name on PATH) to use an external interpreter.
+lua = "builtin"
+luajit = "builtin"
 
 [terminal]
 shell = ""

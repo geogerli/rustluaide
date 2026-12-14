@@ -1485,6 +1485,117 @@ pub fn definition(
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReferenceHit {
+    pub path: String,
+    pub line: u32,
+    pub column: u32,
+    pub preview: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReferencesResponse {
+    pub symbol: String,
+    pub hits: Vec<ReferenceHit>,
+}
+
+/// Workspace-wide occurrence search for the identifier under the caret.
+/// Uses the lexer so comments and string literals are ignored.
+pub fn references(
+    state: &crate::state::AppState,
+    request: &PositionRequest,
+) -> Result<ReferencesResponse, String> {
+    let content = content_of(state, request)?;
+    let offset = cursor_offset(&content, request.line, request.column);
+    let bytes = content.as_bytes();
+    let mut start = offset;
+    while start > 0 && is_name_byte(bytes[start - 1]) {
+        start -= 1;
+    }
+    let mut end = offset;
+    while end < bytes.len() && is_name_byte(bytes[end]) {
+        end += 1;
+    }
+    let symbol = content[start..end].to_string();
+    if symbol.is_empty() {
+        return Ok(ReferencesResponse { symbol, hits: Vec::new() });
+    }
+
+    let workspace = state.workspace();
+    let mut hits = Vec::new();
+    let files = workspace_text_files(&workspace);
+    for rel in files {
+        let source = if rel == request.path {
+            content.clone()
+        } else {
+            match std::fs::read_to_string(workspace.join(&rel)) {
+                Ok(text) => text,
+                Err(_) => continue,
+            }
+        };
+        let lines: Vec<&str> = source.lines().collect();
+        for token in lex(&source) {
+            if token.kind != TokKind::Name || token.text != symbol {
+                continue;
+            }
+            let line = token.line;
+            let preview = lines
+                .get(line.saturating_sub(1) as usize)
+                .map(|text| text.trim().chars().take(200).collect::<String>())
+                .unwrap_or_default();
+            hits.push(ReferenceHit {
+                path: rel.clone(),
+                line,
+                column: token.col,
+                preview,
+            });
+            if hits.len() >= 400 {
+                break;
+            }
+        }
+        if hits.len() >= 400 {
+            break;
+        }
+    }
+    hits.sort_by(|a, b| a.path.cmp(&b.path).then(a.line.cmp(&b.line)).then(a.column.cmp(&b.column)));
+    Ok(ReferencesResponse { symbol, hits })
+}
+
+fn workspace_text_files(workspace: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    for entry in WalkDir::new(workspace)
+        .max_depth(16)
+        .into_iter()
+        .filter_entry(|entry| {
+            if entry.depth() == 0 {
+                return true;
+            }
+            let name = entry.file_name().to_string_lossy();
+            if entry.file_type().is_dir() {
+                !is_ignored_dir(&name)
+            } else {
+                entry.file_type().is_file()
+            }
+        })
+        .flatten()
+    {
+        if files.len() > 6000 {
+            break;
+        }
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("lua") {
+            files.push(rel_path(workspace, path));
+        }
+    }
+    files.sort();
+    files
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Diagnostic {
     pub line: u32,
     pub column: u32,
@@ -1624,6 +1735,18 @@ pub async fn diagnostics_handler(
     Ok(Json(result))
 }
 
+pub async fn references_handler(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<PositionRequest>,
+) -> ApiResult<Json<ReferencesResponse>> {
+    let state2 = state.clone();
+    let result = tokio::task::spawn_blocking(move || references(&state2, &request))
+        .await
+        .map_err(|e| crate::error::ApiError::internal(e.to_string()))?
+        .map_err(crate::error::ApiError::bad_request)?;
+    Ok(Json(result))
+}
+
 pub fn router() -> axum::Router<Arc<AppState>> {
     use axum::routing::post;
     axum::Router::new()
@@ -1632,6 +1755,7 @@ pub fn router() -> axum::Router<Arc<AppState>> {
         .route("/intel/definition", post(definition_handler))
         .route("/intel/symbols", post(symbols_handler))
         .route("/intel/diagnostics", post(diagnostics_handler))
+        .route("/intel/references", post(references_handler))
 }
 
 #[cfg(test)]

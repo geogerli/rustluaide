@@ -41,6 +41,14 @@ export default function Welcome() {
           </button>
           <button
             className="welcome-card"
+            onClick={() => useAppStore.getState().setBrowseOpen(true)}
+          >
+            <FolderOpen size={18} />
+            <span>Open Folder</span>
+            <kbd>Ctrl Shift O</kbd>
+          </button>
+          <button
+            className="welcome-card"
             onClick={() => {
               const name = window.prompt("New file name", "main.lua");
               if (name) void useAppStore.getState().createEntry("", name, "file");

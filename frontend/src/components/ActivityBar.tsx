@@ -3,6 +3,7 @@ import {
   Files,
   GitBranch,
   ListTree,
+  ScanSearch,
   Search,
   Settings as SettingsIcon,
 } from "lucide-react";
@@ -15,6 +16,7 @@ const items: { id: SidebarView; icon: typeof Files; label: string; shortcut: str
   { id: "vcs", icon: GitBranch, label: "Version Control", shortcut: "Ctrl+Shift+G" },
   { id: "debug", icon: Bug, label: "Run and Debug", shortcut: "Ctrl+Shift+D" },
   { id: "structure", icon: ListTree, label: "Structure", shortcut: "" },
+  { id: "references", icon: ScanSearch, label: "Find References", shortcut: "Alt+F7" },
 ];
 
 export default function ActivityBar() {

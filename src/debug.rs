@@ -1,4 +1,8 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::{
     Json,
@@ -166,11 +170,21 @@ impl DebugManager {
                     .filter(|s| !s.trim().is_empty())
                     .or_else(|| Some(state.config.lua_bin.clone())),
             })
-            .unwrap_or_else(|| "lua".into());
+            .unwrap_or_else(|| "builtin".into());
 
         let agent = state.config.agent_path();
         if !agent.is_file() {
             write_agent(&state.config.data_dir)?;
+        }
+        let (program, prefix_args, interpreter, note) =
+            resolve_interpreter(&interpreter, &agent);
+        if let Some(note) = &note {
+            warn!("{note}");
+            self.broadcast(json!({
+                "event": "output",
+                "stream": "stderr",
+                "text": format!("{note}\n"),
+            }));
         }
 
         let cwd = script.parent().unwrap_or(&workspace).to_path_buf();
@@ -183,9 +197,9 @@ impl DebugManager {
             .map_err(|e| ApiError::internal(e.to_string()))?
             .port();
 
-        let mut command = Command::new(&interpreter);
+        let mut command = Command::new(&program);
         command
-            .arg(&agent)
+            .args(&prefix_args)
             .arg(&script)
             .args(&req.args)
             .current_dir(&cwd)
@@ -445,6 +459,66 @@ impl DebugManager {
             .send(message.to_string())
             .await
             .map_err(|_| ApiError::internal("debug channel is closed"))
+    }
+}
+
+/// Locate an interpreter on PATH (or as an explicit path).
+fn find_executable(name: &str) -> Option<PathBuf> {
+    if name.eq_ignore_ascii_case("builtin") {
+        return None;
+    }
+    let candidate = Path::new(name);
+    if candidate.components().count() > 1 {
+        return candidate.is_file().then(|| candidate.to_path_buf());
+    }
+    if let Some(paths) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&paths) {
+            let full = dir.join(name);
+            if full.is_file() {
+                return Some(full);
+            }
+        }
+    }
+    None
+}
+
+/// Decide how to launch the debug agent:
+/// - `"builtin"` (or a missing interpreter) -> this executable in
+///   `--lua-agent` mode, using the embedded mlua VM;
+/// - an existing executable -> `lua agent.lua <script>`.
+///
+/// Returns (program, prefix args, human readable label, optional notice).
+fn resolve_interpreter(
+    requested: &str,
+    agent: &Path,
+) -> (String, Vec<String>, String, Option<String>) {
+    let builtin = |notice: Option<String>| {
+        let program = std::env::current_exe()
+            .unwrap_or_else(|_| PathBuf::from("rustluaide"))
+            .to_string_lossy()
+            .to_string();
+        (
+            program,
+            vec!["--lua-agent".into(), agent.to_string_lossy().to_string()],
+            format!("builtin {}", crate::run::engine_name()),
+            notice,
+        )
+    };
+
+    if requested.trim().is_empty() || requested.eq_ignore_ascii_case("builtin") {
+        return builtin(None);
+    }
+    match find_executable(requested) {
+        Some(path) => (
+            path.to_string_lossy().to_string(),
+            vec![agent.to_string_lossy().to_string()],
+            requested.to_string(),
+            None,
+        ),
+        None => builtin(Some(format!(
+            "interpreter '{requested}' not found; falling back to embedded {} VM",
+            crate::run::engine_name()
+        ))),
     }
 }
 

@@ -11,8 +11,6 @@ default = ["lua54"]
 lua54 = ["mlua/lua54", "mlua/vendored"]
 # Build the embedded VM as LuaJIT instead (external luajit is still used for attach-style debugging).
 luajit = ["mlua/luajit", "mlua/vendored"]
-# Compile frontend/dist into the binary so a single executable serves everything.
-embed-frontend = ["dep:include_dir"]
 
 [dependencies]
 axum = { version = "0.8", features = ["ws", "macros"] }
@@ -42,7 +40,7 @@ libc = "0.2"
 base64 = "0.22"
 toml = "0.8"
 mime_guess = "2"
-include_dir = { version = "0.7", optional = true }
+include_dir = "0.7"
 
 [profile.release]
 opt-level = "s"

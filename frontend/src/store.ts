@@ -10,6 +10,7 @@ import type {
   Entry,
   Frame,
   LogEntry,
+  ReferenceHit,
   RunResult,
   Scope,
   SearchHit,
@@ -77,6 +78,8 @@ interface AppStore {
   symbols: SymbolInfo[];
   searchQuery: string;
   searchHits: SearchHit[];
+  references: ReferenceHit[];
+  referencesSymbol: string;
   quickFiles: string[];
   debugMode: string;
   debugStatus: DebugStatus;
@@ -110,6 +113,8 @@ interface AppStore {
   setDiff: (diff: { title: string; text: string } | null) => void;
   setProblems: (problems: Diagnostic[]) => void;
   refreshSymbols: () => Promise<void>;
+  goToDefinition: () => Promise<void>;
+  findReferences: () => Promise<void>;
   runDiagnosticsFor: (tab: EditorTab) => Promise<void>;
   refreshWatches: () => Promise<void>;
   search: (query: string) => Promise<void>;
@@ -199,6 +204,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   symbols: [],
   searchQuery: "",
   searchHits: [],
+  references: [],
+  referencesSymbol: "",
   quickFiles: [],
   debugMode: localStorage.getItem("luaide.debugMode") || "luajit",
   debugStatus: { state: "idle" },
@@ -433,6 +440,56 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ problems });
   },
 
+  async goToDefinition() {
+    const { tabs, activePath, cursor } = get();
+    const tab = tabs.find((item) => item.path === activePath);
+    if (!tab) return;
+    try {
+      const result = await api.definition({
+        path: tab.path,
+        content: tab.content,
+        line: cursor.line,
+        column: cursor.column,
+      });
+      if (!result) {
+        get().toast("info", "No definition found at the caret");
+        return;
+      }
+      if (result.file === tab.path) {
+        get().setReveal(result.file, result.line);
+      } else {
+        await get().openFile(result.file, result.line);
+      }
+    } catch (error) {
+      get().toast("error", `Go to definition failed: ${errorText(error)}`);
+    }
+  },
+
+  async findReferences() {
+    const { tabs, activePath, cursor } = get();
+    const tab = tabs.find((item) => item.path === activePath);
+    if (!tab) return;
+    try {
+      const result = await api.references({
+        path: tab.path,
+        content: tab.content,
+        line: cursor.line,
+        column: cursor.column,
+      });
+      set({
+        references: result.hits,
+        referencesSymbol: result.symbol,
+        sidebar: "references",
+        sidebarVisible: true,
+      });
+      if (result.hits.length === 0) {
+        get().toast("info", `No references found for ${result.symbol || "this symbol"}`);
+      }
+    } catch (error) {
+      get().toast("error", `Find references failed: ${errorText(error)}`);
+    }
+  },
+
   async refreshSymbols() {
     const tab = get().tabs.find((t) => t.path === get().activePath);
     if (!tab || tab.language !== "lua") {
@@ -535,6 +592,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
           symbols: [],
           problems: [],
           searchHits: [],
+          references: [],
+          referencesSymbol: "",
           debug: emptyDebug,
           debugStatus: { state: "idle" },
           vcs: emptyVcs,
