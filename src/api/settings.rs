@@ -165,6 +165,7 @@ pub async fn config(State(state): State<Arc<AppState>>) -> ApiResult<Json<Value>
         "stopOnEntry": config.stop_on_entry,
         "countHook": config.count_hook,
         "vcsBackend": config.vcs_backend,
+        "libraryPaths": config.library_paths,
         "theme": config.ui_theme,
         "fontSize": config.ui_font_size,
         "tabSize": config.ui_tab_size,

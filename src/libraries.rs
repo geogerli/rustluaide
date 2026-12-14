@@ -170,6 +170,42 @@ fn collect_roots(workspace: &Path, interpreters: &[String]) -> Vec<Root> {
     roots
 }
 
+/// A declaration stub that only re-requires itself (common for language-server
+/// ffi.lua / *.d.lua files). Loading it at runtime recurses through require.
+fn is_self_require_stub(path: &Path) -> bool {
+    let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let first = text.lines().next().unwrap_or("").trim();
+    first.contains(&format!("require(\"{stem}\")"))
+        || first.contains(&format!("require('{stem}')"))
+        || first.contains(&format!("require [[{stem}]]"))
+}
+
+/// Language-server declaration stubs (`ffi_d.lua`, `*.d.lua`, or a file whose
+/// first line just re-requires a built-in library). They must never be loaded
+/// at runtime, and showing them as libraries only causes confusion.
+fn is_declaration_stub(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    if name.ends_with("_d.lua") || name.ends_with(".d.lua") {
+        return true;
+    }
+    if is_self_require_stub(path) {
+        return true;
+    }
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let first = text.lines().next().unwrap_or("").trim();
+    name.contains("ffi")
+        && (first.contains("require(\"ffi\")") || first.contains("require('ffi')"))
+}
+
 fn collect_files(root: &Root) -> Vec<LibraryFile> {
     let mut files = Vec::new();
     for entry in WalkDir::new(&root.path)
@@ -191,6 +227,9 @@ fn collect_files(root: &Root) -> Vec<LibraryFile> {
         }
         let path = entry.path();
         if !matches!(path.extension().and_then(|e| e.to_str()), Some("lua") | Some("luau")) {
+            continue;
+        }
+        if is_declaration_stub(path) {
             continue;
         }
         let Ok(rel) = path.strip_prefix(&root.path) else { continue };

@@ -7,6 +7,7 @@ mod embedded;
 mod error;
 mod intel;
 mod libraries;
+mod lua_paths;
 mod lux;
 mod run;
 mod state;
@@ -50,7 +51,9 @@ fn print_help() {
   LUAIDE_CONFIG / LUAIDE_ADDR / LUAIDE_WORKSPACE / LUAIDE_DATA /
   LUAIDE_LUA / LUAIDE_LUAJIT / LUAIDE_SHELL / LUAIDE_VCS_BACKEND / LUAIDE_COUNT
 
-配置优先级: 内置 luaide.toml < 外部 TOML < 环境变量 < 命令行 < IDE 设置"#),
+配置优先级: 内置 luaide.toml < 外部 TOML < 环境变量 < 命令行 < IDE 设置
+
+脚本使用 ffi 时需要 LuaJIT：用 ./build.sh --lua luajit 构建，或用 --luajit 指定外部 LuaJIT。"#),
     );
 }
 
@@ -84,6 +87,7 @@ fn parse_cli(args: &[String]) -> anyhow::Result<CliOverrides> {
             "--shell" => cli.shell = Some(take_value(args, &mut i, &flag)?),
             "--debug-engine" => cli.debug_engine = Some(take_value(args, &mut i, &flag)?),
             "--vcs" => cli.vcs = Some(take_value(args, &mut i, &flag)?),
+            "--library-path" => cli.library_paths.push(take_value(args, &mut i, &flag)?),
             other => anyhow::bail!("未知参数: {other}\n使用 --help 查看帮助"),
         }
         i += 1;

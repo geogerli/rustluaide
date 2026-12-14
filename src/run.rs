@@ -19,7 +19,7 @@ pub struct RunResult {
 
 /// Execute a Lua file in the embedded VM. This is the "run without debugger"
 /// path and also works on boards where no `lua` binary is installed.
-pub fn run_file(path: &Path, args: Vec<String>) -> RunResult {
+pub fn run_file(path: &Path, args: Vec<String>, lib_dirs: &[std::path::PathBuf]) -> RunResult {
     let started = Instant::now();
     let code = match std::fs::read_to_string(path) {
         Ok(code) => code,
@@ -34,7 +34,10 @@ pub fn run_file(path: &Path, args: Vec<String>) -> RunResult {
         }
     };
 
-    let lua = Lua::new();
+    // Load all standard libraries (including LuaJIT's FFI) so `require("ffi")`
+    // works in Run just like it does in the debug agent and `lux run`.
+    let lua = unsafe { Lua::unsafe_new() };
+    crate::lua_paths::configure(&lua, lib_dirs);
     let output = Arc::new(Mutex::new(String::new()));
     let sink = output.clone();
 

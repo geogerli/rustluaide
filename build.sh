@@ -3,6 +3,7 @@
 #   ./build.sh                              # aarch64-unknown-linux-musl（默认）
 #   ./build.sh --target host                 # 当前主机版本
 #   ./build.sh -t armv7-unknown-linux-musleabihf
+#   ./build.sh --lua luajit                  # 内置 LuaJIT（可用 ffi）
 #   TARGET=host ./build.sh                   # 也支持环境变量
 #   ./build.sh --help
 set -euo pipefail
@@ -17,7 +18,8 @@ usage() {
 因此产物为单个可执行文件，运行时不需要 frontend/dist。
 
 选项:
-  -t, --target <目标>   交叉编译目标，或 host（当前主机）
+  -t, --target <目标>   交叉编译目标，或 host（当前主机）；不是 Lua 引擎
+  -l, --lua <引擎>      内置 Lua VM：lua54（默认）| luajit（支持 ffi）
   -h, --help            显示本帮助
 
 支持的目标:
@@ -28,22 +30,43 @@ usage() {
   x86_64-unknown-linux-musl        (x86_64 静态)
   host                             (当前主机版本)
 
-也可用环境变量 TARGET=<目标> ./build.sh。
+也可用环境变量 TARGET=<目标>、LUA_ENGINE=<引擎> ./build.sh。
+使用 ffi 的脚本需要 luajit 引擎：./build.sh --lua luajit --target <arm 目标>。
+注意 -t/--target 只选交叉编译目标；选引擎必须用 -l/--lua（或 LUA_ENGINE）。
 EOF
 }
 
 TARGET="${TARGET:-aarch64-unknown-linux-musl}"
+LUA_ENGINE="${LUA_ENGINE:-lua54}"
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     -t|--target)
       [ "$#" -ge 2 ] || { echo "错误: $1 需要参数" >&2; exit 1; }
-      TARGET="$2"; shift 2 ;;
+      case "$2" in
+        lua54|luajit)
+          echo "提示: '$2' 是 Lua 引擎，已按 -l/--lua $2 处理（-t 用于交叉编译目标）" >&2
+          LUA_ENGINE="$2" ;;
+        *) TARGET="$2" ;;
+      esac
+      shift 2 ;;
+    -l|--lua)
+      [ "$#" -ge 2 ] || { echo "错误: $1 需要参数" >&2; exit 1; }
+      LUA_ENGINE="$2"; shift 2 ;;
     -*)
       echo "错误: 未知选项 $1（用 --help 查看用法）" >&2; exit 1 ;;
+    lua54|luajit)
+      echo "提示: '$1' 是 Lua 引擎，已按 -l/--lua $1 处理（位置参数是交叉编译目标）" >&2
+      LUA_ENGINE="$1"; shift ;;
     *) TARGET="$1"; shift ;;
   esac
 done
+
+case "$LUA_ENGINE" in
+  lua54) CARGO_FEATURES=() ;;
+  luajit) CARGO_FEATURES=(--no-default-features --features luajit) ;;
+  *) echo "错误: 不支持的 Lua 引擎 $LUA_ENGINE（lua54 | luajit）" >&2; exit 1 ;;
+esac
 
 case "$TARGET" in
   host|aarch64-unknown-linux-musl|armv7-unknown-linux-musleabihf|aarch64-unknown-linux-gnu|armv7-unknown-linux-gnueabihf|x86_64-unknown-linux-musl) ;;
@@ -62,9 +85,16 @@ echo "==> [1/2] 构建前端 (React + Vite)"
   bun run build
 )
 
-echo "==> [2/2] 编译后端 (TARGET=$TARGET)"
+echo "==> [2/2] 编译后端 (TARGET=$TARGET, LUA=$LUA_ENGINE)"
+if [ "$LUA_ENGINE" = "luajit" ] && [ "$TARGET" != "host" ]; then
+  # luajit-src also builds its own `luajit` CLI during `make`, whose link fails
+  # for cross targets (libunwind / compiler-rt symbols). mlua only needs the
+  # static libluajit.a, so skip that CLI link and strip step.
+  export TARGET_LD=true
+  export TARGET_STRIP=true
+fi
 if [ "$TARGET" = "host" ]; then
-  cargo build --release
+  cargo build --release "${CARGO_FEATURES[@]}"
   BIN="target/release/rustluaide"
 else
   if ! command -v zig >/dev/null 2>&1; then
@@ -79,7 +109,7 @@ else
     echo "错误: 缺少 ${TARGET} 的 Rust std，请执行 rustup target add ${TARGET}" >&2
     exit 1
   fi
-  cargo zigbuild --release --target "$TARGET"
+  cargo zigbuild --release --target "${TARGET}.2.26" "${CARGO_FEATURES[@]}"
   BIN="target/$TARGET/release/rustluaide"
 fi
 

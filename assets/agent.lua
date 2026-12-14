@@ -348,8 +348,20 @@ do
       end)
     end
   else
-    local ok_ffi, ffi = pcall(require, "ffi")
-    if not ok_ffi or not ffi then
+    -- Resolve LuaJIT's built-in FFI library without require(): a same-named
+    -- ffi.lua stub (e.g. a language-server declaration file) in package.path
+    -- would be loaded instead and recursively require itself (C stack overflow).
+    local ffi
+    if package.loaded and package.loaded["ffi"] then
+      ffi = package.loaded["ffi"]
+    elseif type(package.preload) == "table" and package.preload["ffi"] then
+      local ok, lib = pcall(package.preload["ffi"])
+      if ok then
+        ffi = lib
+        package.loaded["ffi"] = lib
+      end
+    end
+    if not ffi then
       -- Zero-dependency fallback: speak the JSON protocol over stdin/stdout.
       -- Breakpoints, stepping, stack traces and coroutine threads all work;
       -- pausing a running script is not possible without asynchronous I/O.
@@ -1361,7 +1373,47 @@ local function finish(code, reason)
   os.exit(code)
 end
 
+-- Make native libraries discoverable for the debugged script. The backend
+-- passes LUAIDE_LIB_DIRS (workspace + script dir + configured [paths].library).
+local function configure_lib_paths()
+  local dirs = {}
+  for dir in (os.getenv("LUAIDE_LIB_DIRS") or ""):gmatch("[^:]+") do
+    dirs[#dirs + 1] = dir
+  end
+  if #dirs == 0 then return end
+  for i = #dirs, 1, -1 do
+    package.cpath = dirs[i] .. "/?.so;" .. package.cpath
+  end
+  if not is_luajit then return end
+  local ok, ffi = pcall(function()
+    if package.loaded and package.loaded["ffi"] then return package.loaded["ffi"] end
+    if package.preload and package.preload["ffi"] then return package.preload["ffi"]() end
+  end)
+  if not ok or type(ffi) ~= "table" or not ffi.load or ffi.luaide_lib_paths_ready then return end
+  ffi.luaide_lib_paths_ready = true
+  local raw_load = ffi.load
+  local function exists(path)
+    local f = io.open(path, "rb")
+    if f then f:close(); return true end
+    return false
+  end
+  ffi.load = function(name, ...)
+    if type(name) == "string" and not name:find("/") then
+      local candidates = { name, "lib" .. name .. ".so", name .. ".so",
+                           "lib" .. name, name .. ".dylib" }
+      for _, dir in ipairs(dirs) do
+        for _, cand in ipairs(candidates) do
+          local path = dir .. "/" .. cand
+          if exists(path) then return raw_load(path, ...) end
+        end
+      end
+    end
+    return raw_load(name, ...)
+  end
+end
+
 local function run_script()
+  configure_lib_paths()
   running = true
   reset_refs()
   debug.sethook(hook_ref, hook_mask(), COUNT_HOOK)

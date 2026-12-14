@@ -14,6 +14,13 @@ pub fn run(args: &[String]) -> Result<()> {
     // TCP transport), which mlua only loads in its unsafe/new-with-all-libs
     // constructor. This is a dedicated helper process running our own agent.
     let lua = unsafe { mlua::Lua::unsafe_new() };
+    let dirs: Vec<std::path::PathBuf> = std::env::var("LUAIDE_LIB_DIRS")
+        .unwrap_or_default()
+        .split(':')
+        .filter(|item| !item.is_empty())
+        .map(std::path::PathBuf::from)
+        .collect();
+    crate::lua_paths::configure(&lua, &dirs);
     let globals = lua.globals();
     let arg = lua
         .create_table()

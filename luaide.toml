@@ -22,6 +22,11 @@ path = ""
 lua = "builtin"
 luajit = "builtin"
 
+[paths]
+# 动态库（ffi.load / C 模块 / LD_LIBRARY_PATH）额外搜索目录；相对路径基于工作区。
+# 当前目录（工作区、脚本目录、进程 cwd）始终自动包含，无需配置。
+library = []
+
 [terminal]
 shell = ""
 

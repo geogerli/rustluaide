@@ -149,3 +149,38 @@ pub struct DirEntryInfo {
     pub name: String,
     pub path: String,
 }
+
+/// Prevent `require("ffi")` from loading a same-named `ffi.lua` declaration
+/// stub in package.path. Such stubs call `require("ffi")` on their first line,
+/// which recursively requires itself and overflows the C stack. On VMs without
+/// a built-in FFI library we install a preload entry that fails with a clear
+/// message instead; on LuaJIT builds the real preload entry wins.
+pub fn guard_ffi(lua: &mlua::Lua) {
+    let hint = if cfg!(feature = "luajit") {
+        "This binary embeds LuaJIT, but this VM was started without the FFI library."
+    } else {
+        "ffi requires LuaJIT; rebuild with ./build.sh --lua luajit, or set an external LuaJIT via [interpreters].luajit / --luajit."
+    };
+    let code = format!(
+        r#"
+        if not (package.loaded and package.loaded["ffi"])
+           and not (package.preload and package.preload["ffi"]) then
+          package.preload["ffi"] = function()
+            error({hint} .. " (" .. _VERSION .. ") Declaration stubs such as " ..
+                  "ffi_d.lua must not be loaded at runtime.", 2)
+          end
+        end
+        "#,
+        hint = mlua_quote(hint),
+    );
+    let _ = lua.load(&code).set_name("=ffi-guard").exec();
+}
+
+/// Quote a Rust string as a Lua string literal.
+fn mlua_quote(text: &str) -> String {
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n");
+    format!("\"{escaped}\"")
+}

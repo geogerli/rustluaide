@@ -343,6 +343,13 @@ fn cmd_run(args: &[String]) -> Result<()> {
 
     // Built-in Lua VM: no external interpreter, no network, no rock downloads.
     let lua = unsafe { mlua::Lua::unsafe_new() };
+    let mut dirs = vec![cwd.clone(), cwd.join(layout), tree.clone()];
+    if let Ok(value) = std::env::var("LUAIDE_NATIVE_LIB_PATHS") {
+        for item in value.split(|c| c == ':' || c == ';').filter(|item| !item.trim().is_empty()) {
+            dirs.push(cwd.join(item.trim()));
+        }
+    }
+    crate::lua_paths::configure(&lua, &dirs);
     let globals = lua.globals();
     let package: mlua::Table = globals
         .get("package")

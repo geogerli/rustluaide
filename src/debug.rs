@@ -188,6 +188,7 @@ impl DebugManager {
         }
 
         let cwd = script.parent().unwrap_or(&workspace).to_path_buf();
+        let lib_dirs = state.config.library_dirs(&workspace, &[cwd.clone()]);
 
         let listener = TcpListener::bind(("127.0.0.1", 0))
             .await
@@ -206,6 +207,8 @@ impl DebugManager {
             .env("LUAIDE_HOST", "127.0.0.1")
             .env("LUAIDE_PORT", port.to_string())
             .env("LUAIDE_COUNT", state.config.count_hook.to_string())
+            .env("LUAIDE_LIB_DIRS", crate::lua_paths::env_value(&lib_dirs))
+            .env("LD_LIBRARY_PATH", crate::lua_paths::ld_library_path(&lib_dirs))
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -672,7 +675,10 @@ pub async fn run_script(
 ) -> ApiResult<Json<crate::run::RunResult>> {
     let workspace = state.workspace();
     let script = resolve_in_workspace(&workspace, &req.script)?;
-    let result = tokio::task::spawn_blocking(move || crate::run::run_file(&script, req.args))
+    let script_dir = script.parent().unwrap_or(&workspace).to_path_buf();
+    let lib_dirs = state.config.library_dirs(&workspace, &[script_dir]);
+    let result =
+        tokio::task::spawn_blocking(move || crate::run::run_file(&script, req.args, &lib_dirs))
         .await
         .map_err(|e| ApiError::internal(e.to_string()))?;
     Ok(Json(result))

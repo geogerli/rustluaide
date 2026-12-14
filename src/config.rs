@@ -1,6 +1,6 @@
 use std::{
     net::SocketAddr,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use anyhow::{Context, Result};
@@ -16,6 +16,8 @@ pub struct FileConfig {
     pub debug: DebugSection,
     pub vcs: VcsSection,
     pub ui: UiSection,
+    #[serde(default)]
+    pub paths: PathsSection,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -59,6 +61,13 @@ pub struct UiSection {
     pub tab_size: u32,
 }
 
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PathsSection {
+    /// Extra directories searched for native libraries (ffi.load / C modules).
+    #[serde(default)]
+    pub library: Vec<String>,
+}
+
 /// Command-line overrides (highest precedence, above environment variables).
 #[derive(Debug, Default, Clone)]
 pub struct CliOverrides {
@@ -71,6 +80,7 @@ pub struct CliOverrides {
     pub shell: Option<String>,
     pub debug_engine: Option<String>,
     pub vcs: Option<String>,
+    pub library_paths: Vec<String>,
 }
 
 /// Runtime configuration. Values are layered: compiled-in TOML defaults,
@@ -93,6 +103,7 @@ pub struct Config {
     pub ui_tab_size: u32,
     pub embed_frontend: bool,
     pub config_path: Option<PathBuf>,
+    pub library_paths: Vec<String>,
 }
 
 impl Config {
@@ -176,6 +187,18 @@ impl Config {
         let vcs_backend = pick(&cli.vcs, "LUAIDE_VCS_BACKEND", file.vcs.backend)
             .to_ascii_lowercase();
 
+        let library_paths = if !cli.library_paths.is_empty() {
+            cli.library_paths.clone()
+        } else if let Some(value) = env("LUAIDE_NATIVE_LIB_PATHS") {
+            value
+                .split(|c| c == ':' || c == ';')
+                .map(|item| item.trim().to_string())
+                .filter(|item| !item.is_empty())
+                .collect()
+        } else {
+            file.paths.library.clone()
+        };
+
         Ok(Self {
             addr,
             default_workspace,
@@ -196,6 +219,7 @@ impl Config {
             ui_tab_size: file.ui.tab_size,
             embed_frontend: true,
             config_path,
+            library_paths,
         })
     }
 
@@ -205,6 +229,32 @@ impl Config {
 
     pub fn db_path(&self) -> PathBuf {
         self.data_dir.join("luaide.redb")
+    }
+
+    /// Directories to search for native libraries. The workspace, the process
+    /// cwd and any caller-supplied script directories are always included;
+    /// configured relative paths are resolved against the workspace.
+    pub fn library_dirs(&self, workspace: &Path, extra: &[PathBuf]) -> Vec<PathBuf> {
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        let mut push = |path: PathBuf| {
+            let path = if path.is_absolute() {
+                path
+            } else {
+                workspace.join(path)
+            };
+            if !dirs.contains(&path) {
+                dirs.push(path);
+            }
+        };
+        push(workspace.to_path_buf());
+        push(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+        for dir in extra {
+            push(dir.clone());
+        }
+        for raw in &self.library_paths {
+            push(PathBuf::from(raw));
+        }
+        dirs
     }
 
     pub fn config_source(&self) -> String {

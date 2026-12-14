@@ -51,6 +51,8 @@ JetBrains 风格的 Web IDE、板上的 shell 终端、Lua/LuaJIT 断点调试�
 
 # 当前主机版本
 ./build.sh --target host
+# 内置 LuaJIT（脚本里用 ffi 时必须）
+./build.sh --lua luajit --target armv7-unknown-linux-musleabihf
 # 或 TARGET=host ./build.sh
 
 # 查看构建脚本帮助与目标列表
@@ -100,6 +102,7 @@ rustluaide lux <命令> [选项]   内置 Lux 项目管理（new/add/remove/info
       --shell <程序>         终端使用的 shell
       --debug-engine <引擎>  默认调试引擎：lua | luajit
       --vcs <后端>           版本管理：auto | git | builtin
+      --library-path <目录>  追加动态库搜索目录（可重复）
   -V, --version              显示版本
   -h, --help                 显示帮助
 ```
@@ -125,6 +128,9 @@ path = ""              # 空 = 当前目录
 # "builtin" 用二进制内嵌的 Lua VM 运行调试 agent；也可填绝对路径或 PATH 中的名字
 lua = "builtin"
 luajit = "builtin"
+
+[paths]
+library = []           # 动态库额外搜索目录；相对路径基于工作区，当前目录始终自动包含
 
 [terminal]
 shell = ""             # 空 = $SHELL
@@ -152,7 +158,8 @@ IDE 设置界面保存的值（redb）。
 
 环境变量：`LUAIDE_CONFIG`、`LUAIDE_ADDR`、`LUAIDE_WORKSPACE`、`LUAIDE_DATA`、
 `LUAIDE_LUA`、`LUAIDE_LUAJIT`、`LUAIDE_SHELL`、`LUAIDE_VCS_BACKEND`、`LUAIDE_COUNT`、
-`LUAIDE_LIBRARY_PATHS`（额外外部库目录，`:` 或 `;` 分隔）。
+`LUAIDE_LIBRARY_PATHS`（额外外部库源码目录）、`LUAIDE_NATIVE_LIB_PATHS`（额外动态库
+目录，`:` 分隔，对应 `[paths].library`）。
 `GET /api/config` 可查看生效配置；Settings（Ctrl+,）里显示当前配置文件路径。
 
 ---
@@ -267,6 +274,60 @@ Web IDE 的新建项目（File 菜单 / 欢迎页 / 命令面板 / `Ctrl+Shift+N
 调用同一份内置实现（`POST /api/projects/create`），创建后自动切换工作区并刷新
 External Libraries。`GET /api/projects/lux` 报告内置版本、当前工作区是否为 Lux 项目。
 
+### 动态库（ffi.load / C 模块）路径
+
+LuaJIT 的 `ffi.load("foo.so")` 不带路径时走系统动态链接器（不会搜索当前目录），
+`require` 加载 C 模块则看 `package.cpath`。LuaIDE 统一处理：
+
+- **默认自动包含当前路径**：工作区目录、脚本所在目录、进程 cwd。
+- **配置文件**：`[paths].library = ["lib", "/opt/board/lib"]`（相对路径基于工作区）。
+- **环境变量**：`LUAIDE_NATIVE_LIB_PATHS=/opt/board/lib:./lib`。
+- **命令行**：`--library-path /opt/board/lib`（可重复）。
+
+这些目录会：① 追加到子进程 `LD_LIBRARY_PATH`（外部 LuaJIT / 调试 agent）；
+② 前置到 `package.cpath`；③ 包装 `ffi.load`，让不带路径的库名在目录中按
+`name` / `lib<name>.so` / `<name>.so` 等顺序查找。`GET /api/config` 的
+`libraryPaths` 可查看生效的配置项。
+
+### `require("ffi")` 递归 / C stack overflow
+
+现象（常见于目标板上为语言服务器放的 `ffi.lua` 声明存根）：
+
+```
+/home/root/LuaJIT/arm32/ffi.lua:1: in main chunk
+[C]: in function 'require'
+...
+C stack overflow
+```
+
+根因：`ffi` 是 LuaJIT 的内置 C 库，正常由 `package.preload["ffi"]` 提供；若
+`package.path` 里先命中一个同名 `ffi.lua`，而它第一行又 `require("ffi")`，就会无限
+递归 require 自己。
+
+LuaIDE 侧已做防护：
+
+- 调试 agent、`luaide lux run`、`Ctrl+F5 Run` 都不再通过文件查找解析 ffi：优先用
+  `package.loaded["ffi"]` / `package.preload["ffi"]`；VM 没有内置 ffi 时安装一个
+  preload 桩，给出清晰错误而不是递归。
+- External Libraries 扫描会跳过"第一行 require 自己"的声明存根，避免误导补全/索引。
+- `ffi` 只在 LuaJIT 下可用：需要用 `./build.sh` 之前以
+  `--no-default-features --features luajit` 构建，或在 `luaide.toml` /
+  `--luajit` 里配置外部 LuaJIT。
+
+用户侧建议：
+
+- **不要在运行时加载声明存根**。改名（如 `ffi_d.lua`）还不够，只要主脚本
+  `require("ffi_d")` / `dofile` 它，第 1 行的 `require("ffi")` 仍会执行；声明文件应
+  只含注解，供补全使用，不参与运行。
+- 需要 `ffi` 时，用 `./build.sh --lua luajit --target <arm 目标>` 构建内置 LuaJIT 的
+  二进制；或在 `luaide.toml` 的 `[interpreters].luajit` / `--luajit` 指定外部 LuaJIT
+  用于调试。GUI 的 Run / `luaide lux run` / 内置调试 agent 在 luajit 引擎下都会加载
+  FFI 标准库。
+- LuaJIT 的 `_VERSION` 是 `Lua 5.1`，所以看到 "this VM embeds Lua 5.1" **不代表没用
+  LuaJIT 引擎**；只有 "ffi requires LuaJIT; rebuild with ./build.sh --lua luajit"
+  才表示当前是 lua54 引擎。
+- 默认 lua54 引擎下 `require("ffi")` 会得到清晰错误而不是递归。
+
 ## 版本管理
 
 - **git 后端**：使用 `git status`、`git log`、`git diff`、`git add/commit`、`git show`。
@@ -298,13 +359,22 @@ External Libraries。`GET /api/projects/lux` 报告内置版本、当前工作�
 
 ```bash
 ./build.sh                                        # 默认 aarch64-unknown-linux-musl
-./build.sh --target armv7-unknown-linux-musleabihf
+./build.sh --lua luajit --target armv7-unknown-linux-musleabihf  # 内置 LuaJIT，支持 ffi
 ./build.sh --target aarch64-unknown-linux-gnu
 ./build.sh --target host                          # 当前主机
 ```
 
+**注意 `-t/--target` 只选交叉编译目标，选 Lua 引擎必须用 `-l/--lua`（或
+`LUA_ENGINE`）**；误写 `./build.sh -t luajit` 会被兼容识别为 `-l luajit` 并提示。
+
+`build.sh` 支持 `-l/--lua <lua54|luajit>`（或 `LUA_ENGINE`）选择内置 VM：
+`luajit` 会传入 `--no-default-features --features luajit`，编译进 vendored LuaJIT，
+使 Run / `luaide lux run` / 内置调试 agent 都能使用 `ffi`。交叉编译 ARM（含
+ARMv7/ARM64 musl）时脚本会跳过 LuaJIT 自带 `luajit` CLI 的链接步骤（只需要
+`libluajit.a`），避免 libunwind/compiler-rt 符号报错；静态产物已验证可用。
+
 步骤：① `cd frontend && bun install && bun run build`；② `cargo zigbuild --release
---target <target>`；③ 校验前端已内嵌、musl 目标为静态链接，并生成 `luaide-static/`。
+--target <target> [引擎参数]`；③ 校验前端已内嵌、musl 目标为静态链接，并生成 `luaide-static/`。
 
 部署到板子：
 
