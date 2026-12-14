@@ -1,144 +1,164 @@
 # LuaIDE
 
-在 **ARM 目标板**上直接运行的 Lua / LuaJIT IDE。一个 Rust 二进制同时提供
-JetBrains 风格的 Web IDE、板上的 shell 终端、Lua/LuaJIT 断点调试、语言智能和
-版本管理；前端通过 `include_dir!` 编译进二进制，运行时不需要额外文件。
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-| 层 | 技术 |
+A Lua / LuaJIT IDE that runs **directly on ARM target boards**. A single Rust
+binary serves a JetBrains-style web IDE, an on-board shell terminal, Lua/LuaJIT
+breakpoint debugging, language intelligence and version control. The frontend is
+compiled into the executable via `include_dir!`, so no extra files are needed at
+runtime.
+
+| Layer | Technology |
 | --- | --- |
-| 后端 | Rust、axum（HTTP + WebSocket）、redb（持久化）、mlua（嵌入 Lua VM）、portable-pty（终端） |
-| 前端 | React + TypeScript、CodeMirror 6、xterm.js，Bun / Vite 构建 |
-| 调试 | 注入目标解释器的 JSON-lines agent（`assets/agent.lua`） |
-| 交叉编译 | `cargo zigbuild`，`include_dir` 打包前端 |
+| Backend | Rust, axum (HTTP + WebSocket), redb (persistence), mlua (embedded Lua VM), portable-pty (terminal) |
+| Frontend | React + TypeScript, CodeMirror 6, xterm.js, built with Bun / Vite |
+| Debugging | JSON-lines agent injected into the target interpreter (`assets/agent.lua`) |
+| Cross-compilation | `cargo zigbuild`, frontend embedded with `include_dir` |
 
 ---
 
-## 主要特性
+## Features
 
-- **Lua 与 LuaJIT 断点调试**：断点、继续、暂停、单步（in/over/out）、调用栈、
-  局部变量/上值/全局、可展开的表、表达式求值与监视。
-- **多线程（协程）调试**：每个协程注册为 thread 并安装独立 debug hook，
-  侧栏与调试工具窗口显示线程状态与暂停线程的栈。
-- **无需外部解释器**：内置 `--lua-agent` 模式用编译进二进制的 mlua VM 运行调试
-  agent；也可配置外部 `lua` / `luajit`。
-- **单文件静态二进制**：前端由 `include_dir!` 无条件内嵌，`build.rs` 在前端未构建时
-  生成占位页，保证 `cargo check/build` 始终可用。
-- **External Libraries**：类似 JetBrains 的 External Libraries 节点，展示 Lua / LuaJIT
-  系统库、Lux 依赖（`.lux` rock tree）与工作区/自定义的第三方库；可展开、只读打开，
-  并参与补全、定义跳转和引用搜索。
-- **内置 Lux 项目管理**：`luaide lux` 子命令族直接编译在二进制里（不依赖外部 `lx`），
-  新建项目时生成 `lux.toml` 骨架并自动切换工作区；`.lux` 依赖会出现在 External Libraries 中。
-- **打开目录**：目录浏览对话框，可切换工作区（项目树、VCS、索引、断点随之刷新）。
-- **编辑器右键菜单**：跳转定义、查找引用、切换断点、复制/剪切/粘贴/全选、保存。
-- **查找定义与引用**：`F12` 跳转定义，`Alt+F7` 在整个工作区查找同名标识符
-  （基于词法分析，忽略注释与字符串），结果在侧栏展示。
-- **JetBrains 风格 UI**：活动栏、项目树、标签页与面包屑、结构视图、命令面板、
-  底部工具窗口、状态栏、Darcula 配色。
-- **板上 shell 终端**：真实 PTY + xterm.js，支持窗口缩放。
-- **版本管理**：有 git 用 git；没有 git 时用 redb 实现的内容寻址快照 VCS，
-  支持 status / log / diff / commit / restore。
-- **语言智能**：上下文补全（局部变量、全局、工作区符号、表字段/方法、Lua/LuaJIT
-  内建、`require` 模块别名）、hover 文档、跳转定义、文档符号、语法诊断。
-- **Run**：用嵌入式 mlua VM 执行当前文件并显示输出。
+- **Lua and LuaJIT breakpoint debugging**: breakpoints, continue, pause, stepping
+  (in / over / out), call stack, locals / upvalues / globals, expandable tables,
+  expression evaluation and watches.
+- **Multi-thread (coroutine) debugging**: every coroutine is registered as a thread
+  with its own debug hook; the sidebar and debugger tool window show thread state
+  and the paused thread's stack.
+- **No external interpreter required**: the built-in `--lua-agent` mode runs the
+  debug agent with the embedded mlua VM; external `lua` / `luajit` can be configured too.
+- **Single-file static binary**: the frontend is unconditionally embedded via
+  `include_dir!`; `build.rs` generates a placeholder page when the frontend has
+  not been built, so `cargo check/build` always works.
+- **External Libraries**: a JetBrains-like External Libraries node showing
+  Lua / LuaJIT system libraries, Lux dependencies (`.lux` rock tree) and
+  workspace / custom third-party libraries. Expandable, read-only, and included in
+  completion, go-to-definition and reference search.
+- **Built-in Lux project management**: the `luaide lux` subcommand family is
+  compiled into the binary (no external `lx` needed); creating a project generates
+  a `lux.toml` skeleton and switches the workspace automatically. `.lux`
+  dependencies appear under External Libraries.
+- **Open Folder**: a directory browser dialog to switch workspaces (project tree,
+  VCS, index and breakpoints refresh accordingly).
+- **Editor context menu**: Go to Definition, Find References, Toggle Breakpoint,
+  Copy / Cut / Paste / Select All, Save.
+- **Definition and references**: `F12` goes to definition, `Alt+F7` finds the same
+  identifier across the workspace (lexer-based, ignoring comments and strings);
+  results are shown in the sidebar.
+- **JetBrains-style UI**: activity bar, project tree, tabs and breadcrumbs,
+  Structure view, command palette, bottom tool windows, status bar, Darcula theme.
+- **On-board shell terminal**: real PTY + xterm.js with window resizing.
+- **Version control**: uses git when available; otherwise a content-addressed
+  snapshot VCS built on redb, supporting status / log / diff / commit / restore.
+- **Language intelligence**: contextual completion (locals, globals, workspace
+  symbols, table fields/methods, Lua/LuaJIT builtins, `require` module aliases),
+  hover docs, go-to-definition, document symbols and syntax diagnostics.
+- **Run**: executes the current file with the embedded mlua VM and shows output.
+
+![LuaIDE — JetBrains-style Lua IDE running on a target board](assets/screenshot.png)
 
 ---
 
-## 快速开始
+## Quick Start
 
 ```bash
-# 构建前端并编译（默认 aarch64-unknown-linux-musl 静态单文件）
+# Build the frontend and compile (default: aarch64-unknown-linux-musl static single file)
 ./build.sh
 
-# 当前主机版本
+# Current host build
 ./build.sh --target host
-# 内置 LuaJIT（脚本里用 ffi 时必须）
+# Embedded LuaJIT (required when scripts use ffi)
 ./build.sh --lua luajit --target armv7-unknown-linux-musleabihf
-# 或 TARGET=host ./build.sh
+# or TARGET=host ./build.sh
 
-# 查看构建脚本帮助与目标列表
+# Show build script help and supported targets
 ./build.sh --help
 
-# 运行（ host 构建示例 ）
+# Run (host build example)
 ./target/release/luaide-static/luaide --help
 ./target/release/luaide-static/luaide --addr 0.0.0.0:7070 --workspace /path/to/project
 ```
 
-浏览器打开 `http://<板子IP>:7070`。开发时也可以：
+Open `http://<board-ip>:7070` in a browser. For development you can also:
 
 ```bash
-cd frontend && bun install && bun run dev   # Vite 开发服务器
-cargo run                                   # 后端（前端已内嵌）
+cd frontend && bun install && bun run dev   # Vite dev server
+cargo run                                   # backend (frontend is embedded)
 ```
 
-依赖：`rustup`、Rust stable、`bun`、`zig`（交叉编译）、`cargo-zigbuild`
-（`cargo install cargo-zigbuild`）。交叉编译目标可用 `rustup target add <target>` 安装。
+Prerequisites: `rustup`, stable Rust, `bun`, `zig` (cross-compilation),
+`cargo-zigbuild` (`cargo install cargo-zigbuild`). Install cross targets with
+`rustup target add <target>`.
 
-### 构建产物
+### Build Artifacts
 
-`build.sh` 完成后在 `target/<target>/release/luaide-static/` 生成：
+`build.sh` produces `target/<target>/release/luaide-static/`:
 
 ```
-luaide        # 单可执行文件（含前端）
-luaide.toml   # 可选外部配置，覆盖二进制内置默认值
-run.sh        # 便捷启动脚本
+luaide        # single executable (frontend included)
+luaide.toml   # optional external config overriding compiled-in defaults
+run.sh        # convenience launcher
 ```
 
-`luaide` 可以**单独拷贝**到任意目录运行；同级 `luaide.toml` 是可选的覆盖配置。
+`luaide` can be **copied anywhere and run on its own**; a sibling `luaide.toml` is
+an optional override.
 
 ---
 
-## 命令行参数
+## Command Line Options
 
 ```
-rustluaide [选项]
-rustluaide lux <命令> [选项]   内置 Lux 项目管理（new/add/remove/info/tree/run/help）
+rustluaide [options]
+rustluaide lux <command> [options]   built-in Lux project management (new/add/remove/info/tree/run/help)
 
-  -c, --config <文件>        TOML 配置文件路径
-  -a, --addr <地址>          监听地址，默认 0.0.0.0:7070
-  -w, --workspace <目录>     工作区目录
-  -d, --data-dir <目录>      数据目录（redb 数据库与 agent.lua）
-      --lua <解释器>         Lua 解释器：builtin 或可执行文件
-      --luajit <解释器>      LuaJIT 解释器：builtin 或可执行文件
-      --shell <程序>         终端使用的 shell
-      --debug-engine <引擎>  默认调试引擎：lua | luajit
-      --vcs <后端>           版本管理：auto | git | builtin
-      --library-path <目录>  追加动态库搜索目录（可重复）
-  -V, --version              显示版本
-  -h, --help                 显示帮助
+  -c, --config <file>        TOML config file path
+  -a, --addr <address>       listen address, default 0.0.0.0:7070
+  -w, --workspace <dir>      workspace directory
+  -d, --data-dir <dir>       data directory (redb database and agent.lua)
+      --lua <interpreter>    Lua interpreter: builtin or executable path
+      --luajit <interpreter> LuaJIT interpreter: builtin or executable path
+      --shell <program>      shell used by the terminal
+      --debug-engine <name>  default debug engine: lua | luajit
+      --vcs <backend>        version control: auto | git | builtin
+      --library-path <dir>   add a native library search directory (repeatable)
+  -V, --version              show version
+  -h, --help                 show help
 ```
 
-`--lua-agent <agent.lua> <script.lua> [参数…]` 为内部保留模式，供调试器把本二进制
-当作 Lua 解释器使用，不需要手工调用。
+`--lua-agent <agent.lua> <script.lua> [args…]` is an internal reserved mode that
+lets the debugger use this binary as a Lua interpreter; you never call it manually.
 
 ---
 
-## 配置
+## Configuration
 
-配置文件是根目录的 `luaide.toml`（也编译进二进制作为默认值）：
+The config file is the root `luaide.toml` (also compiled into the binary as defaults):
 
 ```toml
 [server]
 addr = "0.0.0.0:7070"
-data_dir = ""          # 空 = 平台数据目录/rustluaide
+data_dir = ""          # empty = platform data dir / rustluaide
 
 [workspace]
-path = ""              # 空 = 当前目录
+path = ""              # empty = current directory
 
 [interpreters]
-# "builtin" 用二进制内嵌的 Lua VM 运行调试 agent；也可填绝对路径或 PATH 中的名字
+# "builtin" runs the debug agent with the VM embedded in the binary;
+# an absolute path or a name on PATH also works
 lua = "builtin"
 luajit = "builtin"
 
 [paths]
-library = []           # 动态库额外搜索目录；相对路径基于工作区，当前目录始终自动包含
+library = []           # extra native library directories; relative to the workspace,
+                       # current directories are always included automatically
 
 [terminal]
-shell = ""             # 空 = $SHELL
+shell = ""             # empty = $SHELL
 
 [debug]
-mode = "luajit"        # 默认调试引擎：luajit | lua
+mode = "luajit"        # default debug engine: luajit | lua
 stop_on_entry = false
-count_hook = 50000     # 暂停检查的指令间隔
+count_hook = 50000     # instruction interval for pause checks
 
 [vcs]
 backend = "auto"       # auto | git | builtin
@@ -149,149 +169,167 @@ font_size = 14
 tab_size = 4
 ```
 
-**外部配置文件查找顺序**：`--config` → `LUAIDE_CONFIG` → `./luaide.toml` →
-可执行文件同目录 → `~/.config/rustluaide/luaide.toml`。外部文件只需写要覆盖的字段
-（与内置默认值合并）。
+**External config lookup order**: `--config` → `LUAIDE_CONFIG` → `./luaide.toml` →
+the executable's directory → `~/.config/rustluaide/luaide.toml`. An external file
+only needs the fields it overrides (merged with the built-in defaults).
 
-**优先级**（低 → 高）：内置 `luaide.toml` < 外部 TOML < 环境变量 < 命令行参数 <
-IDE 设置界面保存的值（redb）。
+**Precedence** (low → high): built-in `luaide.toml` < external TOML < environment
+variables < command-line options < values saved from the IDE Settings dialog (redb).
 
-环境变量：`LUAIDE_CONFIG`、`LUAIDE_ADDR`、`LUAIDE_WORKSPACE`、`LUAIDE_DATA`、
-`LUAIDE_LUA`、`LUAIDE_LUAJIT`、`LUAIDE_SHELL`、`LUAIDE_VCS_BACKEND`、`LUAIDE_COUNT`、
-`LUAIDE_LIBRARY_PATHS`（额外外部库源码目录）、`LUAIDE_NATIVE_LIB_PATHS`（额外动态库
-目录，`:` 分隔，对应 `[paths].library`）。
-`GET /api/config` 可查看生效配置；Settings（Ctrl+,）里显示当前配置文件路径。
+Environment variables: `LUAIDE_CONFIG`, `LUAIDE_ADDR`, `LUAIDE_WORKSPACE`,
+`LUAIDE_DATA`, `LUAIDE_LUA`, `LUAIDE_LUAJIT`, `LUAIDE_SHELL`,
+`LUAIDE_VCS_BACKEND`, `LUAIDE_COUNT`, `LUAIDE_LIBRARY_PATHS` (extra external
+library **source** directories), `LUAIDE_NATIVE_LIB_PATHS` (extra native library
+directories, `:` separated, equivalent to `[paths].library`).
+`GET /api/config` shows the effective configuration; Settings (Ctrl+,) displays
+the current config file path.
 
 ---
 
-## 调试
+## Debugging
 
-选中 Lua 文件按 `F5` 启动。后端把 `assets/agent.lua` 写入数据目录，用所选解释器
-启动 agent，agent 通过 JSON-lines 与 `/ws/debug` 通信；后端用 `debug.sethook`
-行钩子 + 计数钩子实现断点、单步与暂停。
+Select a Lua file and press `F5`. The backend writes `assets/agent.lua` to the data
+directory and launches the agent with the chosen interpreter; the agent speaks
+JSON-lines over `/ws/debug`, while the backend uses `debug.sethook` line hooks plus
+count hooks for breakpoints, stepping and pausing.
 
-### 解释器与传输
+### Interpreters and Transports
 
-| 情况 | 传输 | 说明 |
+| Case | Transport | Notes |
 | --- | --- | --- |
-| `builtin`（嵌入 mlua VM，LuaJIT 构建） | LuaJIT FFI / TCP | 零外部依赖，支持运行中暂停 |
-| `builtin`（嵌入 mlua VM，Lua 5.4 构建） | stdin/stdout | 断点、单步、栈、变量、协程均可用；**运行中暂停不可用** |
-| 外部 LuaJIT 或装了 LuaSocket 的 Lua | TCP | 完整功能 |
-| 纯 Lua（无 socket/FFI） | stdin/stdout 回退 | 同上，无运行中暂停 |
+| `builtin` (embedded mlua VM, LuaJIT build) | LuaJIT FFI / TCP | zero external dependencies, pause-while-running supported |
+| `builtin` (embedded mlua VM, Lua 5.4 build) | stdin/stdout | breakpoints, stepping, stack, variables and coroutines all work; **pause-while-running unavailable** |
+| External LuaJIT, or Lua with LuaSocket | TCP | full functionality |
+| Plain Lua (no socket/FFI) | stdin/stdout fallback | same as above, no pause-while-running |
 
-`resolve_interpreter` 会探测 PATH/绝对路径；解释器不存在时自动回退到内置 VM，
-并在调试控制台提示，不会再出现 `No such file or directory` 导致调试失败。
+`resolve_interpreter` probes PATH / absolute paths; if an interpreter is missing it
+falls back to the embedded VM and explains this in the debug console, instead of
+failing with `No such file or directory`.
 
-### 线程（协程）
+### Threads (Coroutines)
 
-LuaJIT / Lua 5.4 的协程（`coroutine.create`、`coroutine.wrap`、`lua_newthread`）
-会作为 thread 出现在侧栏和调试工具窗口，各自拥有调试钩子，因此协程内命中断点时
-能显示正确的线程、栈和局部变量。原生 OS 线程拥有独立 `lua_State`，需要在每个
-state 中加载 agent，当前版本未覆盖。
+Coroutines in LuaJIT / Lua 5.4 (`coroutine.create`, `coroutine.wrap`,
+`lua_newthread`) appear as threads in the sidebar and debugger tool window, each
+with its own hook, so hitting a breakpoint inside a coroutine shows the correct
+thread, stack and locals. Native OS threads own separate `lua_State` objects and
+would need the agent loaded into each state; that is not covered yet.
 
-### 断点
+### Breakpoints
 
-断点按工作区存于 redb，显示在编辑器 gutter、调试侧栏；会话运行中修改会立即下发。
-
----
-
-## 打开目录、右键菜单、定义与引用
-
-- **打开目录**：`Ctrl+Shift+O`、File 菜单 "Open Folder…"、欢迎页卡片、命令面板。
-  对话框可浏览目录、双击进入、或直接输入绝对路径；确认后切换工作区。
-  项目树本身也有右键菜单（新建文件/文件夹、重命名、删除）。
-- **编辑器右键菜单**：Go to Definition、Find References、Toggle Breakpoint、
-  Copy / Cut / Paste / Select All、Save。
-- **任意位置右键**：项目文件区空白处右键即可新建文件/文件夹/项目、打开目录、刷新；
-  在具体文件或目录上右键还会额外出现重命名/删除。
-- **查找引用**：`Alt+F7` 或右键菜单 / 命令面板，调用
-  `POST /api/intel/references`，结果按文件分组显示在 "Find References" 侧栏，
-  点击可跳转。
-- **跳转定义**：`F12`，调用 `POST /api/intel/definition`，支持 `require` 模块别名解析。
+Breakpoints are stored per workspace in redb and shown in the editor gutter and
+debug sidebar; changes made during a session are pushed to the agent immediately.
 
 ---
 
-## 快捷键
+## Open Folder, Context Menu, Definition and References
 
-| 快捷键 | 动作 |
+- **Open Folder**: `Ctrl+Shift+O`, the File menu "Open Folder…", a welcome-page card,
+  or the command palette. The dialog browses directories, supports double-click to
+  enter and direct absolute path input. The project tree itself also has a context
+  menu (new file/folder, rename, delete).
+- **Editor context menu**: Go to Definition, Find References, Toggle Breakpoint,
+  Copy / Cut / Paste / Select All, Save.
+- **Right-click anywhere**: right-clicking blank space in the project file area
+  offers New File / New Folder / New Project / Open Folder / Refresh; right-clicking
+  a file or folder additionally offers Rename / Delete.
+- **Find References**: `Alt+F7`, the context menu or the command palette calls
+  `POST /api/intel/references`; results are grouped by file in the "Find References"
+  sidebar and clickable.
+- **Go to Definition**: `F12` calls `POST /api/intel/definition`, including
+  `require` module alias resolution.
+
+---
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
 | --- | --- |
-| `Ctrl+P` / `Ctrl+Shift+P` | 快速打开文件 / 命令面板 |
-| `Ctrl+Shift+O` | 打开目录 |
-| `Ctrl+Shift+N` | 新建 Lux 项目 |
-| `Ctrl+S` | 保存 |
-| `Ctrl+B` | 切换侧栏 |
-| ``Ctrl+` `` | 切换终端 |
-| `Ctrl+,` | 设置 |
-| `Ctrl+W` / `Ctrl+Tab` | 关闭标签 / 下一个标签 |
-| `Ctrl+Shift+E/F/G/D` | 项目 / 搜索 / 版本控制 / 调试 |
-| `F5` | 调试（暂停时继续） |
-| `Shift+F5` | 停止调试 |
-| `Ctrl+F5` | 用嵌入 VM 运行 |
-| `F9` | 切换断点 |
-| `F10` / `F11` / `Shift+F11` | 单步跳过 / 进入 / 跳出 |
-| `F12` | 跳转定义 |
-| `Alt+F7` | 查找引用 |
+| `Ctrl+P` / `Ctrl+Shift+P` | Quick open file / command palette |
+| `Ctrl+Shift+O` | Open folder |
+| `Ctrl+Shift+N` | New Lux project |
+| `Ctrl+S` | Save |
+| `Ctrl+B` | Toggle sidebar |
+| ``Ctrl+` `` | Toggle terminal |
+| `Ctrl+,` | Settings |
+| `Ctrl+W` / `Ctrl+Tab` | Close tab / next tab |
+| `Ctrl+Shift+E/F/G/D` | Project / Search / Version Control / Debug |
+| `F5` | Debug (continue when paused) |
+| `Shift+F5` | Stop debugging |
+| `Ctrl+F5` | Run with the embedded VM |
+| `F9` | Toggle breakpoint |
+| `F10` / `F11` / `Shift+F11` | Step over / into / out |
+| `F12` | Go to definition |
+| `Alt+F7` | Find references |
 
 ---
 
 ## External Libraries
 
-项目树底部的 "External Libraries" 节点按来源分组展示工作区之外的 Lua 源码：
+The "External Libraries" node at the bottom of the project tree groups Lua sources
+outside the workspace:
 
-| 来源 | 说明 |
+| Source | Description |
 | --- | --- |
-| Lua / LuaJIT 系统库 | 解释器 `package.path`、`LUA_PATH`/`LUA_CPATH` 模板目录，以及 `/usr/{local/,}share/lua/5.x`、`/usr/{local/,}share/luajit-2.1` 等常见路径 |
-| Lux 依赖 | 工作区 `.lux/<lua版本>/<hash-name@version>/src`，每个 rock 一组 |
-| 自定义 / 第三方库 | 工作区 `lua_modules/`、`vendor/`、`deps/`、`rocks/`，以及 `LUAIDE_LIBRARY_PATHS` 指定的目录 |
+| Lua / LuaJIT system libraries | Interpreter `package.path`, `LUA_PATH`/`LUA_CPATH` template directories, and common paths like `/usr/{local/,}share/lua/5.x`, `/usr/{local/,}share/luajit-2.1` |
+| Lux dependencies | `.lux/<lua-version>/<hash-name@version>/src` in the workspace, one group per rock |
+| Custom / third-party libraries | Workspace `lua_modules/`, `vendor/`, `deps/`, `rocks/`, plus directories from `LUAIDE_LIBRARY_PATHS` |
 
-- 每个文件用虚拟路径 `ext://<group-id>/<相对路径>` 标识，点击以**只读**方式打开
-  （`Ctrl+S` 会提示只读，`PUT /api/file` 也拒绝写入）。
-- 这些文件会加入符号索引：补全、`require("…")` 模块名、hover、`F12` 跳转定义和
-  `Alt+F7` 查找引用都能命中它们；结果里的 `ext://…` 路径由
-  `GET /api/libraries` / `GET /api/file?path=ext://…` 提供内容。
-- 每组最多 500 个 `.lua`/`.luau` 文件，索引最多纳入 1200 个外部文件，避免拖慢小板。
+- Each file has a virtual path `ext://<group-id>/<relative-path>` and opens
+  **read-only** (`Ctrl+S` reports read-only and `PUT /api/file` rejects writes).
+- These files join the symbol index: completion, `require("…")` module names,
+  hover, `F12` go-to-definition and `Alt+F7` references all reach them; the
+  `ext://…` paths in results are served by `GET /api/libraries` /
+  `GET /api/file?path=ext://…`.
+- Up to 500 `.lua`/`.luau` files per group and 1200 external files in the index,
+  to keep small boards responsive.
 
-## 内置 Lux 项目管理
+## Built-in Lux Project Management
 
-Lux 能力以 `luaide lux` 子命令的形式编译进二进制，**不需要安装或调用外部 `lx`**：
+Lux capabilities are compiled into the binary as the `luaide lux` subcommands —
+**no external `lx` to install or call**:
 
 ```bash
 luaide lux help
 luaide lux new my-project --name my-project --description "A sample" --license MIT \
   --maintainer local --labels "cli,learning" --lua-versions ">=5.1" --main src
-luaide lux add luassert ">=1.0"        # 写入 [dependencies]（-b/-t 为 build/test 依赖）
+luaide lux add luassert ">=1.0"        # writes [dependencies] (-b/-t for build/test deps)
 luaide lux remove luassert
-luaide lux info                        # package/version/lua 与依赖数量
-luaide lux tree                        # 列出 .lux 中已安装的 rock
-luaide lux run [参数...]               # 用内置 Lua VM 运行 [run].args 入口
+luaide lux info                        # package/version/lua and dependency counts
+luaide lux tree                        # list installed rocks in .lux
+luaide lux run [args...]               # run the [run].args entry with the embedded Lua VM
 ```
 
-`new` 生成 `lux.toml`（`package`/`version`/`lua`、`[description]`、`[build]`、
-`[dependencies]`、`[run]`）与 `src/main.lua`（或 `lua/main.lua`）。依赖声明、项目信息与
-`.lux` 树查看都是内置实现；`run` 用嵌入的 mlua VM 并设置好 `package.path`，无需外部解释器。
+`new` generates `lux.toml` (`package`/`version`/`lua`, `[description]`, `[build]`,
+`[dependencies]`, `[run]`) plus `src/main.lua` (or `lua/main.lua`). Dependency
+declarations, project info and `.lux` tree inspection are built in; `run` uses the
+embedded mlua VM with `package.path` configured — no external interpreter needed.
 
-Web IDE 的新建项目（File 菜单 / 欢迎页 / 命令面板 / `Ctrl+Shift+N` / 空白处右键）
-调用同一份内置实现（`POST /api/projects/create`），创建后自动切换工作区并刷新
-External Libraries。`GET /api/projects/lux` 报告内置版本、当前工作区是否为 Lux 项目。
+New Project in the web IDE (File menu / welcome page / command palette /
+`Ctrl+Shift+N` / blank-area context menu) calls the same built-in implementation
+(`POST /api/projects/create`), switches the workspace and refreshes External
+Libraries. `GET /api/projects/lux` reports the built-in version and whether the
+current workspace is a Lux project.
 
-### 动态库（ffi.load / C 模块）路径
+### Native Library (ffi.load / C module) Paths
 
-LuaJIT 的 `ffi.load("foo.so")` 不带路径时走系统动态链接器（不会搜索当前目录），
-`require` 加载 C 模块则看 `package.cpath`。LuaIDE 统一处理：
+LuaJIT's `ffi.load("foo.so")` without a path goes through the system dynamic linker
+(which does not search the current directory), while `require` of a C module uses
+`package.cpath`. LuaIDE handles both uniformly:
 
-- **默认自动包含当前路径**：工作区目录、脚本所在目录、进程 cwd。
-- **配置文件**：`[paths].library = ["lib", "/opt/board/lib"]`（相对路径基于工作区）。
-- **环境变量**：`LUAIDE_NATIVE_LIB_PATHS=/opt/board/lib:./lib`。
-- **命令行**：`--library-path /opt/board/lib`（可重复）。
+- **Current paths are always included**: workspace, script directory, process cwd.
+- **Config file**: `[paths].library = ["lib", "/opt/board/lib"]` (relative to workspace).
+- **Environment**: `LUAIDE_NATIVE_LIB_PATHS=/opt/board/lib:./lib`.
+- **Command line**: `--library-path /opt/board/lib` (repeatable).
 
-这些目录会：① 追加到子进程 `LD_LIBRARY_PATH`（外部 LuaJIT / 调试 agent）；
-② 前置到 `package.cpath`；③ 包装 `ffi.load`，让不带路径的库名在目录中按
-`name` / `lib<name>.so` / `<name>.so` 等顺序查找。`GET /api/config` 的
-`libraryPaths` 可查看生效的配置项。
+These directories are ① appended to the child process `LD_LIBRARY_PATH` (external
+LuaJIT / debug agent); ② prepended to `package.cpath`; ③ used to wrap `ffi.load`
+so unqualified names are looked up as `name` / `lib<name>.so` / `<name>.so` etc.
+`GET /api/config`'s `libraryPaths` shows the effective configured values.
 
-### `require("ffi")` 递归 / C stack overflow
+### `require("ffi")` Recursion / C stack overflow
 
-现象（常见于目标板上为语言服务器放的 `ffi.lua` 声明存根）：
+Symptom (common when an `ffi.lua` declaration stub for a language server sits on
+`package.path`):
 
 ```
 /home/root/LuaJIT/arm32/ffi.lua:1: in main chunk
@@ -300,155 +338,164 @@ LuaJIT 的 `ffi.load("foo.so")` 不带路径时走系统动态链接器（不会
 C stack overflow
 ```
 
-根因：`ffi` 是 LuaJIT 的内置 C 库，正常由 `package.preload["ffi"]` 提供；若
-`package.path` 里先命中一个同名 `ffi.lua`，而它第一行又 `require("ffi")`，就会无限
-递归 require 自己。
+Cause: `ffi` is LuaJIT's built-in C library, normally provided by
+`package.preload["ffi"]`; if a same-named `ffi.lua` is found first and its first
+line calls `require("ffi")`, it recursively requires itself.
 
-LuaIDE 侧已做防护：
+LuaIDE protections:
 
-- 调试 agent、`luaide lux run`、`Ctrl+F5 Run` 都不再通过文件查找解析 ffi：优先用
-  `package.loaded["ffi"]` / `package.preload["ffi"]`；VM 没有内置 ffi 时安装一个
-  preload 桩，给出清晰错误而不是递归。
-- External Libraries 扫描会跳过"第一行 require 自己"的声明存根，避免误导补全/索引。
-- `ffi` 只在 LuaJIT 下可用：需要用 `./build.sh` 之前以
-  `--no-default-features --features luajit` 构建，或在 `luaide.toml` /
-  `--luajit` 里配置外部 LuaJIT。
+- The debug agent, `luaide lux run` and Ctrl+F5 Run resolve ffi via
+  `package.loaded["ffi"]` / `package.preload["ffi"]` instead of file lookup; when
+  the VM has no built-in ffi, a preload stub gives a clear error rather than
+  recursing.
+- External Libraries scanning skips declaration stubs that just require themselves.
+- `ffi` is only available with LuaJIT: build with `./build.sh --lua luajit` or
+  configure an external LuaJIT in `luaide.toml` / `--luajit`.
 
-用户侧建议：
+Recommendations:
 
-- **不要在运行时加载声明存根**。改名（如 `ffi_d.lua`）还不够，只要主脚本
-  `require("ffi_d")` / `dofile` 它，第 1 行的 `require("ffi")` 仍会执行；声明文件应
-  只含注解，供补全使用，不参与运行。
-- 需要 `ffi` 时，用 `./build.sh --lua luajit --target <arm 目标>` 构建内置 LuaJIT 的
-  二进制；或在 `luaide.toml` 的 `[interpreters].luajit` / `--luajit` 指定外部 LuaJIT
-  用于调试。GUI 的 Run / `luaide lux run` / 内置调试 agent 在 luajit 引擎下都会加载
-  FFI 标准库。
-- LuaJIT 的 `_VERSION` 是 `Lua 5.1`，所以看到 "this VM embeds Lua 5.1" **不代表没用
-  LuaJIT 引擎**；只有 "ffi requires LuaJIT; rebuild with ./build.sh --lua luajit"
-  才表示当前是 lua54 引擎。
-- 默认 lua54 引擎下 `require("ffi")` 会得到清晰错误而不是递归。
+- **Do not load declaration stubs at runtime.** Renaming (e.g. to `ffi_d.lua`) is
+  not enough: as long as the main script `require("ffi_d")` / `dofile`s it, the
+  first-line `require("ffi")` still executes. Declaration files should contain only
+  annotations for completion.
+- For `ffi`, build with `./build.sh --lua luajit --target <arm target>`, or set an
+  external LuaJIT via `[interpreters].luajit` / `--luajit`. GUI Run,
+  `luaide lux run` and the built-in debug agent all load the FFI standard library
+  under the luajit engine.
+- LuaJIT's `_VERSION` is `Lua 5.1`, so "this VM embeds Lua 5.1" **does not mean the
+  LuaJIT engine is missing**; only "ffi requires LuaJIT; rebuild with
+  ./build.sh --lua luajit" indicates the lua54 engine.
+- Under the default lua54 engine, `require("ffi")` gives a clear error instead of
+  recursing.
 
-## 版本管理
+## Version Control
 
-- **git 后端**：使用 `git status`、`git log`、`git diff`、`git add/commit`、`git show`。
-- **内置 VCS**（git 不存在，或 `[vcs].backend`/`--vcs`/`LUAIDE_VCS_BACKEND` 设为
-  `builtin`）：每次提交把 `路径 → sha256` 的树与内容寻址 blob 存入 redb；
-  status 对比工作树与 HEAD，diff 生成 unified diff，restore 可恢复单文件或整个提交。
-  刻意保持简单（无分支/合并），适合不方便安装 git 的固件脚本。
+- **git backend**: uses `git status`, `git log`, `git diff`, `git add/commit`,
+  `git show`.
+- **Built-in VCS** (when git is absent, or `[vcs].backend` / `--vcs` /
+  `LUAIDE_VCS_BACKEND` is `builtin`): each commit stores a `path → sha256` tree and
+  content-addressed blobs in redb; status compares the working tree with HEAD,
+  diff produces unified diffs, and restore recovers a file or an entire commit.
+  Deliberately simple (no branches/merges), suited to firmware scripts where git
+  is inconvenient.
 
-两种后端在界面上统一：变更列表、提交信息、历史、差异查看、按文件/按提交恢复。
-
----
-
-## 语言智能
-
-- 补全：局部变量/参数、全局、工作区符号、表字段与方法、Lua/LuaJIT 内建函数、
-  `require("…")` 模块名，以及 `local X = require("lib.mod")` 的别名成员补全。
-- hover：内建函数签名、工作区符号详情。
-- 定义跳转 / 文档符号（Structure 视图）/ 工作区引用查找。
-- 诊断：用嵌入的 mlua VM 编译缓冲区，给出语法错误（Problems 面板与状态栏计数）。
-
-索引是轻量的词法 + 符号提取启发式，不是完整类型检查器，优先保证小板上的低延迟。
+Both backends share the same UI: change list, commit message, history, diff viewer,
+and restore by file or by commit.
 
 ---
 
-## ARM 交叉编译
+## Language Intelligence
 
-`build.sh` 参考 `cargo zigbuild` 的推荐用法：不手工覆盖 `CC_*`，由 cargo-zigbuild
-提供 `zig cc` / `zig ar` wrapper（这是 vendored Lua/LuaJIT C 源码能正确交叉编译的关键）。
+- Completion: locals/parameters, globals, workspace symbols, table fields and
+  methods, Lua/LuaJIT builtins, `require("…")` module names, and members of
+  `local X = require("lib.mod")` aliases.
+- Hover: builtin signatures, workspace symbol details.
+- Go to definition / document symbols (Structure view) / workspace reference search.
+- Diagnostics: compiles the buffer with the embedded mlua VM to report syntax
+  errors (Problems panel and status bar count).
+
+The index is a lightweight lexical + symbol-extraction heuristic, not a full type
+checker — it prioritizes low latency on small boards.
+
+---
+
+## ARM Cross-Compilation
+
+`build.sh` follows the recommended `cargo zigbuild` usage: it does not override
+`CC_*` by hand; cargo-zigbuild supplies the `zig cc` / `zig ar` wrappers (this is
+what makes vendored Lua/LuaJIT C sources cross-compile correctly).
 
 ```bash
-./build.sh                                        # 默认 aarch64-unknown-linux-musl
-./build.sh --lua luajit --target armv7-unknown-linux-musleabihf  # 内置 LuaJIT，支持 ffi
+./build.sh                                        # default aarch64-unknown-linux-musl
+./build.sh --lua luajit --target armv7-unknown-linux-musleabihf  # embedded LuaJIT with ffi
 ./build.sh --target aarch64-unknown-linux-gnu
-./build.sh --target host                          # 当前主机
+./build.sh --target host                          # current host
 ```
 
-**注意 `-t/--target` 只选交叉编译目标，选 Lua 引擎必须用 `-l/--lua`（或
-`LUA_ENGINE`）**；误写 `./build.sh -t luajit` 会被兼容识别为 `-l luajit` 并提示。
+**`-t/--target` selects the cross target only; the Lua engine is chosen with
+`-l/--lua` (or `LUA_ENGINE`)**. A mistaken `./build.sh -t luajit` is recognized as
+`-l luajit` with a hint.
 
-`build.sh` 支持 `-l/--lua <lua54|luajit>`（或 `LUA_ENGINE`）选择内置 VM：
-`luajit` 会传入 `--no-default-features --features luajit`，编译进 vendored LuaJIT，
-使 Run / `luaide lux run` / 内置调试 agent 都能使用 `ffi`。交叉编译 ARM（含
-ARMv7/ARM64 musl）时脚本会跳过 LuaJIT 自带 `luajit` CLI 的链接步骤（只需要
-`libluajit.a`），避免 libunwind/compiler-rt 符号报错；静态产物已验证可用。
+`luajit` passes `--no-default-features --features luajit` to compile vendored
+LuaJIT into the binary, enabling `ffi` in Run / `luaide lux run` / the built-in
+debug agent. For ARM cross builds (ARMv7/ARM64 musl) the script skips linking
+LuaJIT's own `luajit` CLI (only `libluajit.a` is needed), avoiding
+libunwind/compiler-rt symbol errors; the static artifacts are verified.
 
-步骤：① `cd frontend && bun install && bun run build`；② `cargo zigbuild --release
---target <target> [引擎参数]`；③ 校验前端已内嵌、musl 目标为静态链接，并生成 `luaide-static/`。
+Steps: ① `cd frontend && bun install && bun run build`; ② `cargo zigbuild --release
+--target <target> [engine args]`; ③ verify the frontend is embedded and musl
+targets are statically linked, then produce `luaide-static/`.
 
-部署到板子：
+Deploy to a board:
 
 ```bash
 scp -r target/aarch64-unknown-linux-musl/release/luaide-static board:/opt/luaide
 ssh board 'cd /opt/luaide && ./run.sh'
 ```
 
-`deploy/luaide.service` 是 systemd 单元示例（建议用专用账号运行）。
+`deploy/luaide.service` is a sample systemd unit (run it under a dedicated account).
 
-`mlua` feature 决定**嵌入式 VM**（Run、诊断、内置调试 agent）的版本：
+The `mlua` feature decides the **embedded VM** (Run, diagnostics, built-in debug
+agent):
 
 ```bash
-cargo build --no-default-features --features luajit   # 嵌入 LuaJIT
-cargo build                                          # 嵌入 Lua 5.4（默认）
+cargo build --no-default-features --features luajit   # embed LuaJIT
+cargo build                                          # embed Lua 5.4 (default)
 ```
 
 ---
 
 ## HTTP / WebSocket API
 
-| 端点 | 用途 |
+| Endpoint | Purpose |
 | --- | --- |
-| `/api/health`、`/api/info` | 健康检查与版本信息 |
-| `/api/settings`、`/api/config`、`/api/workspaces/open` | 设置、生效配置、切换工作区 |
-| `/api/tree`、`/api/file`、`/api/fs/*`、`/api/files`、`/api/search` | 文件与目录 |
-| `/api/run` | 嵌入 VM 执行 |
-| `/api/debug/start`、`/stop`、`/status`、`/command`、`/breakpoints` | 调试会话 |
-| `/ws/debug`、`/ws/term` | 调试事件/命令、PTY 终端 |
-| `/api/intel/complete`、`/hover`、`/definition`、`/symbols`、`/diagnostics`、`/references` | 语言智能 |
-| `/api/libraries` | 外部库分组与 `ext://` 虚拟路径 |
-| `/api/projects/lux`、`/api/projects/create` | 内置 Lux 信息、创建项目 |
-| `/api/vcs/info`、`/status`、`/log`、`/diff`、`/commit`、`/restore` | 版本管理 |
+| `/api/health`, `/api/info` | Health check and version info |
+| `/api/settings`, `/api/config`, `/api/workspaces/open` | Settings, effective config, switch workspace |
+| `/api/tree`, `/api/file`, `/api/fs/*`, `/api/files`, `/api/search` | Files and directories |
+| `/api/run` | Execute with the embedded VM |
+| `/api/debug/start`, `/stop`, `/status`, `/command`, `/breakpoints` | Debug session |
+| `/ws/debug`, `/ws/term` | Debug events/commands, PTY terminal |
+| `/api/intel/complete`, `/hover`, `/definition`, `/symbols`, `/diagnostics`, `/references` | Language intelligence |
+| `/api/libraries` | External library groups and `ext://` virtual paths |
+| `/api/projects/lux`, `/api/projects/create` | Built-in Lux info, create project |
+| `/api/vcs/info`, `/status`, `/log`, `/diff`, `/commit`, `/restore` | Version control |
 
-所有 `/api/*` 与 `/ws/*` 之外的路径由内嵌前端处理（SPA 回退到 `index.html`）。
+All paths outside `/api/*` and `/ws/*` are handled by the embedded frontend (SPA
+fallback to `index.html`).
 
 ---
 
-## 目录结构
+## Project Layout
 
 ```
 .
-├── assets/agent.lua          # 注入 lua/luajit 的调试 agent（编译进二进制）
-├── build.rs                  # 检查/生成 frontend/dist 占位页
-├── build.sh                  # 前端构建 + 交叉编译 + 打包唯一入口
+├── assets/
+│   ├── agent.lua             # debug agent injected into lua/luajit (compiled into binary)
+│   └── screenshot.png        # UI screenshot
+├── build.rs                  # checks / generates frontend/dist placeholder page
+├── build.sh                  # single entry point: frontend build + cross compile + packaging
 ├── Cargo.toml
-├── luaide.toml               # 默认配置（也编译进二进制）
-├── deploy/luaide.service     # systemd 单元示例
-├── examples/demo/            # 协程调度示例工程
+├── luaide.toml               # default config (also compiled into binary)
+├── deploy/luaide.service     # sample systemd unit
+├── examples/demo/            # coroutine scheduler demo project
 ├── frontend/                 # React + TypeScript + CodeMirror + xterm.js
-│   ├── dist/                 # 构建产物，由 include_dir! 内嵌
-│   └── src/components/NewProjectDialog.tsx  # Lux 新建项目对话框
-└── src/                      # Rust 后端
-    ├── agent_runner.rs       # 内置解释器模式（--lua-agent）
-    ├── embedded.rs           # include_dir! 前端服务
-    ├── debug.rs              # 调试会话与 agent 协议
-    ├── intel.rs              # 词法、符号索引、补全/定义/引用/诊断
-    ├── libraries.rs          # 系统/Lux/第三方库发现与 ext:// 只读文件
-    ├── lux.rs                # 内置 lux 子命令族（new/add/remove/info/tree/run）
-    ├── vcs.rs                # git / 内置快照 VCS
-    ├── config.rs             # TOML + 环境变量 + 命令行分层配置
+│   ├── dist/                 # build output, embedded by include_dir!
+│   └── src/components/NewProjectDialog.tsx  # Lux new-project dialog
+└── src/                      # Rust backend
+    ├── agent_runner.rs       # built-in interpreter mode (--lua-agent)
+    ├── embedded.rs           # include_dir! frontend serving
+    ├── debug.rs              # debug session and agent protocol
+    ├── intel.rs              # lexer, symbol index, completion/definition/references/diagnostics
+    ├── libraries.rs          # system/Lux/third-party library discovery and ext:// read-only files
+    ├── lua_paths.rs          # native library lookup for embedded VMs
+    ├── lux.rs                # built-in lux subcommands (new/add/remove/info/tree/run)
+    ├── vcs.rs                # git / built-in snapshot VCS
+    ├── config.rs             # TOML + env + CLI layered configuration
     └── ...
 ```
 
 ---
 
-## 限制与安全
+## License
 
-- 纯 Lua 的 stdio 传输没有异步 I/O，**不支持运行中暂停**；目标板建议用 LuaJIT
-  （`--no-default-features --features luajit` 构建）或安装 LuaSocket。
-- 原生 OS 线程的独立 `lua_State` 暂不支持多 state 调试。
-- External Libraries 中的文件只读；内置 `lux` 只管理项目声明与本地 `.lux` 树，
-  不实现远程 rock 下载/安装（需要安装依赖时仍可用官方 `lux-cli`）。
-- 智能提示是启发式索引；诊断使用嵌入 VM 的语法，LuaJIT 专有语法在以 Lua 5.4
-  构建的二进制上可能被标记。
-- 服务**没有鉴权**，且能启动 shell 与解释器。板子暴露在不可信网络时请绑定
-  `127.0.0.1` 并用 SSH 隧道，或置于带认证的反向代理之后；生产环境用专用账号运行。
+MIT — see [LICENSE](LICENSE).
